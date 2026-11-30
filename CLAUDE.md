@@ -15,6 +15,9 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   `hook_bank.md` and `content_map.md`; hits get 3 remakes, flops get one lesson via `learn.py lesson`). Pulls post results in Chrome, joins them with
   each clip's recipe (`reels\learn.py`) and writes `learn\<channel>\playbook.md`: do more, stop, test next. One
   playbook per channel; the other skills read it before every batch and tag clips so results can be traced.
+- **Results brain** (`reels\ig_results.py`): pulls every reel's results through the Instagram Graph API for each
+  channel (read-only, token from `IG_TOKEN__<CH>`), records Content Rewards payouts (`cr`), rebuilds the playbooks
+  and commits `learn\` to git (`--commit --push`). `learn\` is tracked in this private repo; never put a token in it.
 - **campaign-pack** skill (`/campaign-pack`, or "make the pack for this brief"): brief PDF in `inbox\` → edited
   clips, covers, posting-plan PDF, phone reminders (`schedule.ics`), then (one yes) scheduling via meta-schedule.
 - **meta-schedule** skill: schedules a plan's posts after one explicit yes for the whole listed schedule. Through

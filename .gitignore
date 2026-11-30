@@ -14,7 +14,8 @@ likeness/
 own/
 streams/
 inbox/
-learn/
+# learn/ is the learning brain (results history, playbooks, lessons). It IS committed: this repo is private.
+# Tokens never go in it (reels/ig_results.py reads them from the environment), and media stays ignored below.
 channels/
 discover/
 .playwright-mcp/

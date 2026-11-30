@@ -94,6 +94,23 @@ changed since approval, unscored or under the pass mark, and logs every post's l
   that the channel hasn't made. The shape of a hook is used, never anyone's words or footage.
   `reels\hook_shapes.md` is the standing list of shapes that fit clips.
 
+### Results brain (`reels\ig_results.py`)
+
+Reads every reel's results through the Instagram Graph API for each channel: views, reach, likes, comments, shares,
+saves, follows and average watch time where the API gives them. It matches each reel to the clip that made it and
+feeds `learn.py`, so the playbook no longer needs Instagram Insights read by hand. Each pull is appended to
+`learn\<channel>\history.jsonl`, and the clip's recipe is saved with its results, so a post stays matched after its
+campaign folder is deleted. Content Rewards results go in with `ig_results.py cr <channel> <reel url> --status paid
+--earned 4.20`, and the playbook's "What paid" section compares what paid with what didn't.
+
+```
+.venv/bin/python -P reels/ig_results.py pull all --commit --push     # Windows: .venv\Scripts\python.exe -P reels\ig_results.py ...
+```
+
+`learn\` is committed to git in this (private) repo so the brain survives a wiped machine. Tokens come from
+`IG_TOKEN__<CH>` (environment secrets, or `.env` on your own PC) and are never written into `learn\`. Test without a
+token: `.venv/bin/python -m unittest tests/test_ig_results.py` (a mock Graph API on 127.0.0.1).
+
 ### Organic posts
 
 - **Voice**: your own cloned or recorded voice on organic posts only (`voice.py`). Two engines: Chatterbox
@@ -129,8 +146,9 @@ folder. Campaign folders are described in `campaigns\README.md`.
 
 ### What is not in this repository
 
-`.env`, `channels.json`, `likeness\`, `own\`, `learn\`, `discover\`, every campaign folder except the template,
-and all media. They hold keys, your accounts, your voice, your footage and your results.
+`.env`, `channels.json`, `likeness\`, `own\`, `discover\`, every campaign folder except the template, and all
+media. They hold keys, your accounts, your voice and your footage. `learn\` (results and playbooks) is the
+exception in this private copy: it is committed so the learning brain survives (see "Results brain").
 
 ### Third-party work
 

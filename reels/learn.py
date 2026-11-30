@@ -16,6 +16,13 @@ pulled.json (what Claude reads from Instagram Insights / YouTube Studio / Conten
   "shares": 12, "saves": 3, "follows": 2, "skip_rate": null,          # YouTube: "swiped away" %
   "cr_views": 1800, "cr_status": "pending" | "paid" | "rejected" | null, "cr_earned": 0}]
 Unknown = null. Rows are matched by url, so pulling again updates the numbers (keep the latest).
+reels\ig_results.py pulls the Instagram rows through the Graph API and calls `add` and `build` itself (it also adds
+"media_id"). The cr_* fields come from the Content Rewards side (`ig_results.py cr`, or rows with only url + cr_*
+fields in a pulled file); every stored post keeps cr_status, cr_views, cr_earned, cr_reason and cr_checked_at, null
+until known, so the playbook can learn what paid and not only what got views.
+
+`build` saves the matched clip recipe on each post in posts.json ("clip"), so a post stays matched after its
+campaign folder is deleted (learn\ is kept in git; campaigns\ is not).
 
 How a post is matched to its clip: campaigns\*\plan\posts.json of the same channel, by scheduled.json url if
 present, else by date (+-1 day) and the start of the caption. The clip's edit.json entry gives the features:
@@ -183,7 +190,9 @@ def clip_features(channel: str) -> list[dict]:
                  "labels": any(b.get("label") for b in beats), "captions": any(b.get("text") for b in beats),
                  "tags": e.get("tags") or post.get("tags") or {}, "views_to_get_paid": need,
                  "score": (scores.get(cid) or {}).get("score"),
-                 "urls": {pl: (sched.get((post.get("id"), pl)) or {}).get("url") for pl in post.get("platforms", [])}}
+                 "urls": {pl: (sched.get((post.get("id"), pl)) or {}).get("url") for pl in post.get("platforms", [])},
+                 "media_ids": [m for m in ((sched.get((post.get("id"), pl)) or {}).get("media_id")
+                                           for pl in post.get("platforms", [])) if m]}
             out.append(f)
             index[cid] = f
         for cid, e in edits.items():          # clips with no post in this folder's plan: reachable from a flat plan
@@ -219,9 +228,24 @@ def clip_features(channel: str) -> list[dict]:
     return out
 
 
+def post_key(url: str | None) -> str:
+    """The same reel can be written as /reel/<code>/, /reels/<code>, /p/<code>?igsh=...: compare the code."""
+    m = re.search(r"instagram\.com/(?:[^/]+/)?(?:reels?|p)/([A-Za-z0-9_-]+)", url or "")
+    return "ig:" + m.group(1) if m else (url or "").split("?")[0].rstrip("/")
+
+
+RECIPE_KEYS = ("campaign", "organic", "clip", "date", "time", "hook", "length_s", "beats", "cuts_per_10s", "layout",
+               "frame", "labels", "captions", "tags", "views_to_get_paid", "score")
+CR_FIELDS = ("cr_status", "cr_views", "cr_earned", "cr_reason", "cr_checked_at")
+
+
 def match(row: dict, feats: list[dict]):
     for f in feats:
-        if row.get("url") and row["url"] in f["urls"].values():
+        if row.get("media_id") and str(row["media_id"]) in map(str, f.get("media_ids", [])):
+            return f
+    key = post_key(row.get("url"))
+    for f in feats:
+        if row.get("url") and key in {post_key(u) for u in f["urls"].values() if u}:
             return f
     try:
         when = datetime.strptime(row["posted_at"][:10], "%Y-%m-%d")
@@ -261,6 +285,8 @@ def cmd_add(channel: str, pulled: Path) -> None:
         new += r["url"] not in rows
         r["pulled_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
         rows[r["url"]] = {**rows.get(r["url"], {}), **{k: v for k, v in r.items() if v is not None}}
+        for k in CR_FIELDS:                     # room for the Content Rewards result, filled in later
+            rows[r["url"]].setdefault(k, None)
     store.write_text(json.dumps(list(rows.values()), indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"{len(rows)} posts stored for {channel} ({new} new)")
 
@@ -270,15 +296,69 @@ def med(xs):
     return st.median(xs) if xs else None
 
 
+def paid_report(posts: list[dict]) -> dict:
+    """What Content Rewards actually paid: totals, and which clip features the paid campaign posts had.
+    Only posts with a final status count (paid or rejected); pending ones are listed but not judged."""
+    camp = [p for p in posts if p["f"].get("type") == "campaign" or p.get("cr_status")]
+    known = [p for p in camp if p.get("cr_status") in ("paid", "rejected")]
+    pending = [p for p in camp if p.get("cr_status") == "pending"]
+    earned = sum(p.get("cr_earned") or 0 for p in camp)
+    cr_views = sum(p.get("cr_views") or 0 for p in camp if p.get("cr_earned"))
+    out = {"campaign_posts": len(camp), "paid": sum(p["cr_status"] == "paid" for p in known),
+           "rejected": sum(p["cr_status"] == "rejected" for p in known), "pending": len(pending),
+           "no_status": sum(p.get("cr_status") is None for p in camp), "earned": round(earned, 2), "groups": []}
+    L = []
+    if not any(p.get("cr_status") for p in camp):
+        L.append(f"- no Content Rewards status recorded yet for {len(camp)} campaign posts "
+                 "(`ig_results.py cr`, from the submissions page): the playbook only knows views so far")
+        out["lines"] = L
+        return out
+    L.append(f"- {out['paid']} paid, {out['rejected']} rejected, {out['pending']} pending, {out['no_status']} with no status; "
+             f"earned {earned:,.2f} in total" + (f" ({1000 * earned / cr_views:,.2f} per 1,000 counted views)" if cr_views else ""))
+    reasons: dict[str, int] = {}
+    for p in known:
+        if p["cr_status"] == "rejected":
+            reasons[p.get("cr_reason") or "no reason given"] = reasons.get(p.get("cr_reason") or "no reason given", 0) + 1
+    L += [f"- rejected {n}x: {r}" for r, n in sorted(reasons.items(), key=lambda x: -x[1])]
+    groups: dict = {}
+    for p in known:
+        for k, v in p["f"].items():
+            if v is not None and k not in ("type", "platform"):
+                groups.setdefault((k, str(v)), []).append(p)
+    rate_all = out["paid"] / len(known) if known else 0
+    for (k, v), ps in groups.items():
+        if len(ps) < 4:
+            continue
+        rate = sum(p["cr_status"] == "paid" for p in ps) / len(ps)
+        out["groups"].append({"feature": k, "value": v, "n": len(ps), "paid_rate": round(rate, 2),
+                              "earned_median": med([p.get("cr_earned") for p in ps if p["cr_status"] == "paid"]),
+                              "confidence": "solid" if len(ps) >= 8 else "early signal"})
+    good = sorted([g for g in out["groups"] if g["paid_rate"] >= rate_all + 0.2], key=lambda g: -g["paid_rate"])
+    bad = sorted([g for g in out["groups"] if g["paid_rate"] <= rate_all - 0.2], key=lambda g: g["paid_rate"])
+    L += [f"- **paid more often: {g['feature']} = {g['value']}**: {g['paid_rate']:.0%} paid over {g['n']} posts "
+          f"(all: {rate_all:.0%}; {g['confidence']})" for g in good[:8]]
+    L += [f"- paid less often: {g['feature']} = {g['value']}: {g['paid_rate']:.0%} paid over {g['n']} posts "
+          f"(all: {rate_all:.0%}; {g['confidence']})" for g in bad[:8]]
+    if not good and not bad:
+        L.append(f"- {len(known)} posts with a final status: no feature pays clearly more or less yet (needs 4+ posts per group)")
+    out["lines"] = L
+    return out
+
+
 def cmd_build(channel: str) -> None:
     folder = ROOT / "learn" / channel
     rows = load(folder / "posts.json", [])
     if not rows:
         sys.exit(f"no metrics for {channel} yet: pull them first (channel-review skill)")
     feats = clip_features(channel)
-    posts = []
+    posts, saved = [], False
     for r in rows:
-        f = match(r, feats) or {}
+        f = match(r, feats)
+        if f:                                   # keep the recipe with the results: campaign folders get deleted
+            recipe = {k: f.get(k) for k in RECIPE_KEYS}
+            if r.get("clip") != recipe:
+                r["clip"], saved = recipe, True
+        f = f or r.get("clip") or {}
         views = r.get("views")
         hook = f.get("hook") or (r.get("caption") or "").split("\n")[0]
         length = f.get("length_s") or r.get("duration_s")
@@ -297,7 +377,8 @@ def cmd_build(channel: str) -> None:
              "engagement_pct": round(100 * ((r.get("likes") or 0) + (r.get("comments") or 0)) / views, 2) if views else None,
              "follows": r.get("follows"), "paid_line": need,
              "reached_paid_line": (views >= need) if (views is not None and need) else None,
-             "cr_status": r.get("cr_status"), "matched": bool(f), "hook": hook,
+             "cr_status": r.get("cr_status"), "cr_views": r.get("cr_views"), "cr_earned": r.get("cr_earned"),
+             "cr_reason": r.get("cr_reason"), "matched": bool(f), "hook": hook,
              "f": {"type": ("organic" if f.get("organic") else "campaign") if f else "unknown",
                    "campaign": f.get("campaign"), "hook pattern": hook_pattern(hook),
                    "hook words": None if not hook else ("up to 6" if len(hook.split()) <= 6 else "7-10" if len(hook.split()) <= 10 else "11+"),
@@ -310,6 +391,8 @@ def cmd_build(channel: str) -> None:
                    "platform": r.get("platform"), **{f"tag: {k}": v for k, v in (f.get("tags") or {}).items()}}}
         posts.append(p)
 
+    if saved:
+        (folder / "posts.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
     base = {pl: med([p["views"] for p in posts if p["platform"] == pl]) for pl in {p["platform"] for p in posts}}
     for p in posts:
         b = base.get(p["platform"])
@@ -399,6 +482,8 @@ def cmd_build(channel: str) -> None:
                  + (f" (shown as: \"{status['says']}\")" if status.get("says") else ""))
         L += [f"- limited reel: \"{(x.get('caption') or '')[:60]}\": {x.get('reason', '?')} · {x.get('url', '')}"
               for x in status.get("limited", [])]
+    money = paid_report(posts)
+    L += ["", "## What paid (Content Rewards)"] + money["lines"]
     L += ["", "## Do more of this (4+ posts, clearly above usual)"]
     L += [f"- **{t['feature']} = {t['value']}**: {t['x_usual']:g}x usual over {t['n']} posts ({t['confidence']}); "
           f"watched {fmt(t['watch_pct'], '%')}, shares/1K {fmt(t['shares_per_1k'])}" for t in keep] or ["- nothing proven yet"]
@@ -453,7 +538,8 @@ def cmd_build(channel: str) -> None:
     (folder / "playbook.json").write_text(json.dumps({"built": datetime.now().isoformat(timespec="minutes"),
                                                       "posts": posts, "groups": table, "keep": keep, "drop": drop,
                                                       "hits": [p["url"] for p in hits], "flops": [p["url"] for p in flops],
-                                                      "lessons": lessons, "wording": audit},
+                                                      "lessons": lessons, "wording": audit,
+                                                      "paid": {k: v for k, v in money.items() if k != "lines"}},
                                                      indent=1, ensure_ascii=False, default=str), encoding="utf-8")
     (folder / "priors.json").write_text(json.dumps(
         {"channel": channel, "built": datetime.now().strftime("%Y-%m-%d"), "posts": audit["judged"],

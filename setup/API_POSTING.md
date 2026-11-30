@@ -15,7 +15,8 @@ You need: the account set to **professional** (Creator or Business), and **linke
    for managing content on Instagram. The app stays in development mode: it only ever posts to your own account.
 2. In the app, choose the Instagram API setup **with Facebook login** and add these permissions:
    `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`
-   (and `instagram_manage_insights` if you want results read through the API later).
+   and `instagram_manage_insights`, which `reels\ig_results.py` needs to read each reel's results (views, reach,
+   watch time, shares, saves). A token made without it can post but not read results: make a new one.
 3. Open Tools > Graph API Explorer, select your app, add the same permissions, press **Generate Access Token**,
    and pick your Page and your Instagram account when asked.
 4. Open Tools > Access Token Debugger, paste the token, press **Extend Access Token**. The extended token lasts
@@ -58,6 +59,13 @@ run `post_api.py run` around the post times. On this PC: run `setup\register_pos
 task that runs every 10 minutes while the PC is on. On macOS/Linux, `setup/register_poster.sh` adds the same
 as a cron line. A post whose time passed more than 45 minutes ago is
 reported as missed and never posted late.
+
+## Reading results (the learning brain)
+
+`reels\ig_results.py pull all --commit --push` reads every reel's insights with the same `IG_TOKEN__<CH>` tokens
+(read-only), updates `learn\<channel>\` and rebuilds the playbooks, then commits `learn\` so the results survive a
+wiped machine. In a cloud environment, add the tokens as environment secrets instead of `.env`. Metrics the API
+doesn't give for a reel stay empty; nothing is estimated.
 
 ## What the API route can't do
 
