@@ -74,7 +74,7 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
 
 Optional. With your own Meta app token and Google OAuth client in `.env` (steps in `setup\API_POSTING.md`),
 approved posts go out through the official APIs: YouTube uploads are scheduled by YouTube itself; Instagram
-reels are published at their time by a timer (`setup\register_poster.ps1`). It refuses anything not approved,
+reels are published at their time by a timer (`setup\register_poster.ps1`; macOS/Linux: `setup/register_poster.sh`, a cron line). It refuses anything not approved,
 changed since approval, unscored or under the pass mark, and logs every post's link in `scheduled.json`.
 `post_api.py check` shows whether each channel is ready and how long the Instagram token has left.
 

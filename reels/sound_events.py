@@ -50,7 +50,7 @@ def classifier():
         from mediapipe.tasks.python import BaseOptions, audio
         from mediapipe.tasks.python.components import containers
     except Exception as e:  # noqa: BLE001
-        sys.exit(f"mediapipe isn't installed in this Python ({e}): .venv\\Scripts\\python.exe -m pip install mediapipe")
+        sys.exit(f"mediapipe isn't installed in this Python ({e}): {sys.executable} -m pip install mediapipe")
     if not MODEL.exists():
         sys.exit(f"model missing: {MODEL}. Get it once with  sound_events.py --get-model  (4 MB, ask the user first)")
     c = audio.AudioClassifier.create_from_options(audio.AudioClassifierOptions(

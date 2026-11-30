@@ -55,7 +55,8 @@ scheduling in YouTube Studio.
 
 YouTube holds a scheduled upload itself. Instagram's API publishes at the moment it is called, so something must
 run `post_api.py run` around the post times. On this PC: run `setup\register_poster.ps1` once. It adds a Windows
-task that runs every 10 minutes while the PC is on. A post whose time passed more than 45 minutes ago is
+task that runs every 10 minutes while the PC is on. On macOS/Linux, `setup/register_poster.sh` adds the same
+as a cron line. A post whose time passed more than 45 minutes ago is
 reported as missed and never posted late.
 
 ## What the API route can't do

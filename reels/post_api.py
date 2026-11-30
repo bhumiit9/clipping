@@ -13,12 +13,13 @@ How it posts
             publishes it on time and this PC doesn't have to be on then. A time already past posts as public.
   Instagram the API has no "schedule for later", so `run` publishes a reel when its time has come (within
             --grace minutes after it; older ones are reported as missed, never posted late). Something has to
-            call `run` every few minutes around post times: setup\register_poster.ps1 does that on this PC.
+            call `run` every few minutes around post times: setup\register_poster.ps1 does that on this PC
+            (setup/register_poster.sh on macOS/Linux).
 What it will not post: anything not approved, anything changed since approval (caption, file, time), a clip
 that is missing, a clip not scored or under the channel's pass mark, a clip that hasn't passed finish.py, or a
 post already logged in scheduled.json.
 
-Keys (environment variables, or lines in C:\Clipper\.env which this script reads itself; they are never printed).
+Keys (environment variables, or lines in the project's .env which this script reads itself; they are never printed).
 <CH> = the channel id from channels.json in capitals with _ for other characters (my.channel -> MY_CHANNEL):
   IG_TOKEN__<CH>            Instagram: access token from your own Meta app (Facebook login, with a linked Page)
   YT_CLIENT_ID, YT_CLIENT_SECRET   YouTube: your own Google Cloud OAuth client (Desktop app)
