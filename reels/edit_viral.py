@@ -244,12 +244,13 @@ def caption_card(draw, text, stroke=9):
     """Draw one caption card inside the safe area: at most CAP_MAX_W wide and ending above the apps' bottom block.
     A card that would need a third line gets a smaller size first, then moves up."""
     probe = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    max_w = CAP_MAX_W - 2 * stroke          # the outline adds `stroke` px on each side of the measured text
     for size in (78, 72, 66, 60):
-        lines = round((rich(probe, 0, text, size, stroke=stroke, max_w=CAP_MAX_W)) / int(size * 1.15))
+        lines = round((rich(probe, 0, text, size, stroke=stroke, max_w=max_w)) / int(size * 1.15))
         if lines <= 2:
             break
     y = min(CAP_Y, SAFE_BOTTOM - lines * int(size * 1.15) - 8)
-    return rich(draw, max(CAP_BAND[1] + 6, y), text, size, stroke=stroke, max_w=CAP_MAX_W)
+    return rich(draw, max(CAP_BAND[1] + 6, y), text, size, stroke=stroke, max_w=max_w)
 
 
 def overlay_png(path, fn, box=None):
