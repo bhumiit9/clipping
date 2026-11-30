@@ -22,8 +22,10 @@ import encode  # noqa: E402
 
 ROOMS = HERE / "experimental" / "rooms"   # AI-generated rooms (not used; real_frame.py is the live frame)
 W, H = 1080, 1920
-FONT = "C:/Windows/Fonts/segoeuib.ttf"
-EMOJI_FONT = "C:/Windows/Fonts/seguiemj.ttf"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # reels/, for fonts.py
+from fonts import emoji_native_size, font  # noqa: E402
+FONT = font("ui_bold")
+EMOJI_FONT = font("emoji")
 
 
 def _fill(img: Image.Image, xy: tuple[int, int]) -> np.ndarray:
@@ -131,7 +133,7 @@ def hook_png(text: str, box: dict, path: Path) -> None:
     d = ImageDraw.Draw(canvas)
     size = 70
     font = ImageFont.truetype(FONT, size)
-    efont = ImageFont.truetype(EMOJI_FONT, size)
+    efont = ImageFont.truetype(EMOJI_FONT, emoji_native_size(EMOJI_FONT, size))
 
     def width(word: str) -> float:
         return sum(d.textlength(t, font=efont if e else font) for t, e in _runs(word))

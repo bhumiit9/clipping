@@ -8,7 +8,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-FONT = "C\\\\:/Windows/Fonts/arial.ttf"
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))  # reels/, for fonts.py
+from fonts import ffmpeg_font  # noqa: E402
+FONT = ffmpeg_font("regular", backslashes=2)
 
 
 def main():

@@ -2,7 +2,8 @@
 
 Local tool for making paid short-form clips for Content Rewards campaigns (Instagram Reels, YouTube Shorts,
 TikTok) and clips from long videos. See README.md (long-video engine, `server\`) and campaigns\README.md (campaign
-engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder.
+engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder on Windows,
+`.venv/bin/python -P` on macOS/Linux (paths below are written Windows-style; use `/` there).
 
 ## Commands and skills
 - **find-campaigns** skill ("find campaigns for <channel>"): reads Content Rewards in Chrome, ranks the top 5 for

@@ -1,6 +1,6 @@
 fastapi>=0.162
 uvicorn[standard]>=0.54
-yt-dlp>=2026.10.26
+yt-dlp[default]>=2026.10.26   # [default] adds yt-dlp-ejs, which YouTube now needs
 faster-whisper>=1.2.1
 opencv-python-headless>=4.10,<5
 anthropic>=2.3

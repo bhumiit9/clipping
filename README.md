@@ -10,7 +10,7 @@ A local tool for making short vertical clips, driven by Claude Code. It has two 
   face tracking and word-by-word captions, plus a daily trending job. It started as a local rebuild of
   [vugolaai.com/youtube-clip-maker](https://www.vugolaai.com/youtube-clip-maker).
 
-Everything runs on your own Windows PC. Nothing is posted, scheduled, joined or submitted without your yes.
+Everything runs on your own computer: Windows, macOS or Linux. Nothing is posted, scheduled, joined or submitted without your yes.
 This repository is a shareable export: example handles only, no keys, no campaign data, no analytics.
 
 ## The campaign pipeline
@@ -125,8 +125,19 @@ and all media. They hold keys, your accounts, your voice, your footage and your 
 
 ## Setup (new user)
 
-Windows 10/11 is required: the scripts use PowerShell, Windows fonts (`C:\Windows\Fonts`) and Microsoft Edge to print
-the posting-plan PDFs. An NVIDIA GPU is optional. Without one, transcription and encoding run on the CPU, which is slower.
+Windows 10/11, macOS or Linux. Fonts are found per system (`reels/fonts.py`: Arial/Segoe on Windows, Arial/Apple
+Color Emoji on macOS, Liberation Sans/Noto Color Emoji on Linux), and the posting-plan PDFs print with whichever of
+Edge, Chrome or Chromium is installed (`CLIPPER_BROWSER` overrides). An NVIDIA GPU is optional. Without one,
+transcription and encoding run on the CPU, which is slower (an Apple Silicon Mac is fine for `base`/`small`).
+
+**macOS / Linux quick start**: `./setup.sh` (installs ffmpeg and the caption fonts with Homebrew or apt, creates
+`.venv`, installs `requirements.txt`), then `./run.sh` for the long-video engine. Python is
+`.venv/bin/python -P <script>`. The `.sh` scripts mirror the `.ps1` ones: `run.sh`, `daily.sh`, `register-task.sh`
+(a cron line instead of Task Scheduler), `setup_voice.sh`, `setup/setup_aigen.sh`. To load edited skills:
+`cp -R setup/claude/. .claude/`. YouTube downloads need a JavaScript runtime for yt-dlp: install
+[Deno](https://deno.com) (the default), or pass `--js-runtimes node` when calling yt-dlp by hand.
+
+The numbered steps below are for Windows.
 
 1. **Python 3.13** (3.11 or newer works) from [python.org](https://www.python.org/downloads/windows/). Tick
    "Add python.exe to PATH" in the installer. Check it with `python --version`.
@@ -158,8 +169,8 @@ the posting-plan PDFs. An NVIDIA GPU is optional. Without one, transcription and
    `Copy-Item -Recurse -Force setup\claude\* .claude\`.
 8. **Voice tools (optional)**: these need Python 3.11. Run `powershell -ExecutionPolicy Bypass -File setup_voice.ps1`.
    A second voice engine, VoiceStudio, is supported if you install that app yourself (see "Organic posts" below).
-9. **AI video pack (optional, organic posts only)**: `setup\setup_aigen.ps1` (see `aigen\README.md`). If you
-   cloned this repo with git, `git submodule update --init` fetches the same pack into `vendor\`.
+9. **AI video pack (optional, organic posts only)**: `setup\setup_aigen.ps1` (macOS/Linux: `setup/setup_aigen.sh`;
+   see `aigen\README.md`). It clones the pack into `vendor\` at the reviewed commit.
 
 Folders such as `inbox\`, `own\`, `learn\`, `discover\`, `jobs\` and `clips\` are created as you use the tool. They
 are git-ignored because they hold your own footage and results.
@@ -173,7 +184,7 @@ are git-ignored because they hold your own footage and results.
 .\run.ps1
 ```
 
-Then open http://127.0.0.1:8000/youtube-clip-maker. The `/twitch-clip-maker` and `/kick-clip-maker` routes serve the same page with that platform selected.
+(macOS/Linux: `./run.sh`.) Then open http://127.0.0.1:8000/youtube-clip-maker. The `/twitch-clip-maker` and `/kick-clip-maker` routes serve the same page with that platform selected.
 
 Requires Python 3.11+ and `ffmpeg`/`ffprobe` on PATH. `run.ps1` creates `.venv` and installs `requirements.txt` the first time it runs.
 
@@ -190,6 +201,10 @@ Requires Python 3.11+ and `ffmpeg`/`ffprobe` on PATH. `run.ps1` creates `.venv` 
 3. **Pick moments** that are 20–60 s long and don't overlap. Claude does this with structured JSON output when a key is set; otherwise the heuristic scorer does. Clip edges are snapped to word boundaries.
 4. **Face-track**: one ffmpeg pass decodes only the clip's window at 2 fps and 960 px wide. OpenCV takes the largest face as the speaker. The track is median-smoothed with a dead-zone and becomes a panning `crop` expression.
 5. **Render** to a 9:16 crop scaled to 1080×1920, with ASS captions burned in, three words at a time and the current word highlighted. Encoding uses the NVIDIA GPU (`h264_nvenc`) when available and otherwise `libx264`; set `CLIPPER_ENCODER=cpu` to force x264. Downloads prefer H.264 over AV1/VP9 because those decode several times slower. One 50 s clip takes about 25 s on a GTX 1650, down from about 6 min.
+
+A video already on disk can be clipped from the command line, without the web page:
+`cd server && ../.venv/bin/python pipeline.py <video file or link> [out_dir] [max_clips]` (Windows:
+`..\.venv\Scripts\python.exe pipeline.py ...`). The file is clipped in place and never deleted.
 
 Jobs run one at a time in a background thread. Output goes to `jobs/<id>/`, which holds `clip_NN.mp4`, `clip_NN.jpg`, `transcript.json`, and `job.json`. Finished jobs reload when the server restarts.
 

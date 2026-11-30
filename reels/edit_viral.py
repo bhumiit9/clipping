@@ -65,11 +65,9 @@ W, H, FPS = 1080, 1920, 30
 CHROME_UPLOAD_BYTES = 10 * 1024 * 1024   # Claude in Chrome can't upload bigger files; never a quality limit
 YELLOW, WHITE = (255, 214, 10), (255, 255, 255)
 HERE = Path(__file__).resolve().parent
-FONTS = ["C:/Windows/Fonts/ariblk.ttf", "C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf",
-         "/usr/share/fonts/opentype/inter/Inter-Black.otf",
-         "/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf",
-         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
-FONT = next((f for f in FONTS if os.path.exists(f)), None)
+sys.path.insert(0, str(HERE))
+from fonts import emoji_native_size, font as find_font  # noqa: E402  (Windows, macOS or Linux fonts)
+FONT = find_font("black")
 SFX = {  # made with ffmpeg's own generators, so there is no copyrighted audio in any clip; used only when a beat
     # asks for one. No "whoosh": the user doesn't want it on any clip (21 Nov 2026), so it was removed.
     "impact": "aevalsrc='0.9*sin(2*PI*(70-40*t)*t)*exp(-5*t)':d=0.8:s=44100",
@@ -138,8 +136,7 @@ def try_run(cmd):
 
 # ---------------------------------------------------------------- text overlays (transparent PNGs)
 
-EMOJI_FONTS = ["C:/Windows/Fonts/seguiemj.ttf", "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"]
-EMOJI_FONT = next((f for f in EMOJI_FONTS if os.path.exists(f)), None)
+EMOJI_FONT = find_font("emoji")
 
 
 def is_emoji(ch):
@@ -174,7 +171,7 @@ def draw_text(draw, x, y, txt, f, size, fill, stroke):
             if ord(ch) in (0xFE0F, 0x200D):
                 continue
             if EMOJI_FONT:
-                native = 109 if "Noto" in EMOJI_FONT else size
+                native = emoji_native_size(EMOJI_FONT, size)
                 try:
                     ef = ImageFont.truetype(EMOJI_FONT, native)
                     g = Image.new("RGBA", (int(native * 1.4), int(native * 1.4)), (0, 0, 0, 0))

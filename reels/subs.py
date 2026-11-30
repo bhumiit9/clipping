@@ -9,7 +9,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))  # scripts here run with python -P
 import campaign  # noqa: E402
 
-FONT = "C\\:/Windows/Fonts/arialbd.ttf"
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))  # reels/, for fonts.py
+from fonts import ffmpeg_font  # noqa: E402
+FONT = ffmpeg_font("bold")
 
 ROOT, args = campaign.from_argv("subs.py <campaign> <source> <start> <end> [fps]")
 name, start, end = args[0], float(args[1]), float(args[2])

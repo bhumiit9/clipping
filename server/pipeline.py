@@ -490,7 +490,12 @@ def _ts(t: float) -> str:
 # ---------------------------------------------------------------- orchestrate
 
 def run_job(url: str, job_dir: Path, opts: dict, progress: Progress) -> dict:
-    src, meta = download(url, job_dir, progress)
+    local = Path(url).expanduser()
+    if "://" not in url and local.is_file():  # a video already on disk: clip it in place, never delete it
+        src, meta = local.resolve(), {"title": local.stem, "duration": 0, "uploader": "", "thumbnail": None}
+        opts = {**opts, "keep_source": True}
+    else:
+        src, meta = download(url, job_dir, progress)
     if not meta["duration"]:
         meta["duration"] = _probe_duration(src)
     segments, lang = transcribe(src, job_dir, meta["duration"], progress)
@@ -512,3 +517,17 @@ def _probe_duration(src: Path) -> float:
         return float(out.stdout.strip())
     except ValueError:
         return 0.0
+
+
+if __name__ == "__main__":  # python pipeline.py <url or video file> [out_dir] [max_clips]
+    import sys
+
+    if len(sys.argv) < 2:
+        sys.exit("usage: pipeline.py <url or video file> [out_dir] [max_clips]")
+    out = Path(sys.argv[2] if len(sys.argv) > 2 else "../jobs/cli")
+    out.mkdir(parents=True, exist_ok=True)
+    res = run_job(sys.argv[1], out, {"max_clips": int(sys.argv[3]) if len(sys.argv) > 3 else 3},
+                  lambda stage, frac, msg: print(f"[{stage} {frac * 100:3.0f}%] {msg}", flush=True))
+    (out / "job.json").write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
+    for c in res["clips"]:
+        print(f"{out / c['video']}  {c['duration']}s  score {c['score']}  {c['title']}")

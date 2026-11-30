@@ -21,7 +21,7 @@ SEXUAL = re.compile(r"peg|freaky|nud(e|ity)|naked|steamy|goon|booty|strip ?club|
 
 
 def ytdlp(*args):
-    exe = shutil.which("yt-dlp") or str(Path(__file__).resolve().parents[1] / ".venv" / "Scripts" / "yt-dlp.exe")
+    exe = shutil.which("yt-dlp") or str(Path(sys.executable).with_name("yt-dlp.exe" if sys.platform == "win32" else "yt-dlp"))  # the venv's yt-dlp
     return subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8").stdout
 
 

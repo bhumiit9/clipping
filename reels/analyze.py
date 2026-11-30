@@ -18,7 +18,9 @@ import campaign  # noqa: E402
 ROOT, NAMES = campaign.from_argv("analyze.py <campaign> [source_name ...]")
 SRC = ROOT / "source"
 OUT = ROOT / "analysis"
-FONT = "C\\:/Windows/Fonts/arialbd.ttf"
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))  # reels/, for fonts.py
+from fonts import ffmpeg_font  # noqa: E402
+FONT = ffmpeg_font("bold")
 
 
 def ffmpeg(*args: str) -> None:

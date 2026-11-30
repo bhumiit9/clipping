@@ -5,7 +5,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-FONT = "C\\:/Windows/Fonts/arialbd.ttf"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # reels/, for fonts.py
+from fonts import ffmpeg_font  # noqa: E402
+FONT = ffmpeg_font("bold")
 photo = HERE / sys.argv[1]
 pts = [tuple(map(int, p.split(","))) for p in sys.argv[2:]]
 tiles = []

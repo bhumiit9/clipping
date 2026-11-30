@@ -1,4 +1,4 @@
-"""Day-by-day posting-plan PDF (HTML printed to PDF with headless Edge).
+"""Day-by-day posting-plan PDF (HTML printed to PDF with headless Edge, Chrome or Chromium).
 
 TEMPLATE: copy this file to <campaign>/plan/build_plan.py, then replace the campaign-specific parts (POSTS, DAYS,
 sound links, the warning box, rules checklist, accuracy notes, sources) with the new campaign's brief.
@@ -6,13 +6,30 @@ Covers are read from <campaign>/covers/. The example content below is from the f
 from __future__ import annotations
 
 import html
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).parent
 OUT_HTML = HERE / "plan.html"
 OUT_PDF = HERE.parent / "Posting_Plan.pdf"
-EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+BROWSERS = [  # any Chromium-based browser can print HTML to PDF; CLIPPER_BROWSER overrides
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge",
+]
+
+
+def find_browser() -> str:
+    for b in [os.environ.get("CLIPPER_BROWSER", ""), *BROWSERS]:
+        if b and (os.path.isfile(b) or shutil.which(b)):
+            return shutil.which(b) or b
+    raise SystemExit("No Edge, Chrome or Chromium found to print the PDF; set CLIPPER_BROWSER to its path.")
 
 IG_SOUND = "https://www.instagram.com/reels/audio/<sound-id>"
 TT_SOUND = "https://www.tiktok.com/music/<sound-id>"
@@ -322,7 +339,7 @@ def build() -> str:
 
 def main() -> None:
     OUT_HTML.write_text(build(), encoding="utf-8")
-    subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--allow-file-access-from-files",
+    subprocess.run([find_browser(), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer", "--allow-file-access-from-files",
                     f"--print-to-pdf={OUT_PDF}", OUT_HTML.resolve().as_uri()], check=True, timeout=120)
     print(OUT_PDF)
 

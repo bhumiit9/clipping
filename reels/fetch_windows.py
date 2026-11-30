@@ -26,7 +26,7 @@ def main():
     fmt = a[a.index("--format") + 1] if "--format" in a else "1080p60/best[height<=1080]"
     rules = json.loads((camp / "rules.json").read_text(encoding="utf-8-sig"))
     data = json.loads((camp / "plan" / "moments.json").read_text(encoding="utf-8"))
-    exe = shutil.which("yt-dlp") or str(Path(__file__).resolve().parents[1] / ".venv" / "Scripts" / "yt-dlp.exe")
+    exe = shutil.which("yt-dlp") or str(Path(sys.executable).with_name("yt-dlp.exe" if sys.platform == "win32" else "yt-dlp"))  # the venv's yt-dlp
     src = camp / "source"
     src.mkdir(exist_ok=True)
     picked = [m for m in data["moments"] if not m.get("dropped")][:top]

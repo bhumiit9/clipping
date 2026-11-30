@@ -38,7 +38,8 @@ sys.path.insert(0, str(TOOL))  # scripts here run with python -P
 import campaign  # noqa: E402
 
 REF = CLIPPER / "likeness" / "voice_ref.wav"
-VOICE_PY = Path(os.environ.get("CLIPPER_VOICE_PY", CLIPPER / ".venv-voice" / "Scripts" / "python.exe"))
+VOICE_PY = Path(os.environ.get("CLIPPER_VOICE_PY", CLIPPER / ".venv-voice" /
+                               ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")))
 ENGINE = os.environ.get("CLIPPER_VOICE_ENGINE", "chatterbox").lower()
 WORDS_PER_CAPTION = 4
 

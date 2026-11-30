@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def ytdlp():
-    return shutil.which("yt-dlp") or str(ROOT / ".venv" / "Scripts" / "yt-dlp.exe")
+    return shutil.which("yt-dlp") or str(Path(sys.executable).with_name("yt-dlp.exe" if sys.platform == "win32" else "yt-dlp"))  # the venv's yt-dlp
 
 
 def formats(page, fmt):
