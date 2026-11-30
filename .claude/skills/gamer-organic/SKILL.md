@@ -98,6 +98,8 @@ getting hurt, first reactions to a new official trailer (Nintendo only, see `own
    footage rules allow, and write each hook in a shape that is winning there now, in our own words. Follow
    every line under "Lessons so far" in the playbook, and make the remakes it lists under "Hits to remake".
    Tag each clip with `game`, `topic`, `format` so the map can tell what we've made.
+   Also run the **niche-research** skill if `learn\<channel>\trends.md` is missing or older than 7 days, and
+   build at least a third of the batch on what people are reacting to this month (tag those `"trend": "..."`).
 0. **Playbook.** Read `learn\<channel>\playbook.md` (run the **channel-review** skill if it's missing with 5+
    posts, or older than 7 days). About 70% of the posts follow "Do more", about 30% are its planned tests; give
    every clip `"tags": {"format", "game", "footage", "test"}`.
@@ -108,6 +110,8 @@ getting hurt, first reactions to a new official trailer (Nintendo only, see `own
    --per-source 8` (violent windows are dropped by default). For commentary or stream footage run
    `reels\transcribe.py <folder>` first: find_moments then ranks from the words (whole sentences, opening line,
    makes sense alone, finished ending) and uses the channel's `priors.json`. Tag every clip with its `angle`.
+   Then judge the shortlist exactly as campaign-pack step 4 says (`reels\sound_events.py` when available,
+   `reels\judge.py sheet` → fill `judge.json` → `judge.py apply`), and keep the `judge` tags on the clips.
 3. **Pick by eye.** For each candidate, make a 1 fps sheet of the window
    (`ffmpeg -ss <start> -t <len> -i <src> -vf fps=1,scale=320:-1,tile=6x3 sheet.jpg`) and keep only clips where:
    a face is clear in the first second, the reaction is complete, and nothing from the violence list appears.
@@ -120,7 +124,8 @@ getting hurt, first reactions to a new official trailer (Nintendo only, see `own
 4b. **Pass mark.** `reels\predict.py <folder>`: every clip must reach the channel's `min_score` (default 80).
    Fix and re-render clips marked FIX (real edit changes only, up to 3 rounds), then replace or drop what still
    fails, exactly as in the campaign-pack skill's pass-mark step. The user doesn't review scores; report them in
-   the summary.
+   the summary. Then `reels\finish.py <folder>` (sound level, file check, text clear of the apps' buttons), as in
+   campaign-pack; fix every FAIL.
 5. **Covers.** `edit_viral.py` writes one per clip; set `cover_at` in `edit.json` to the moment the reaction
    peaks.
 6. **Voice (optional).** Only if the user wants it for this series: 1 short line in the user's voice per clip via
