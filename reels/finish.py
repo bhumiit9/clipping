@@ -130,7 +130,8 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
     # two text cards on screen at the same time in the same place (e.g. the hook still fading while the host's
     # line comes in): only one line of text is ever visible in one spot
     texts = [c for c in cards if c.get("t") and not c.get("protected")
-             and re.sub(r"_\d+(_\d+)?$", "", c["card"]) not in ("strip", "blank", "cta", "host_idle", "host_talk", "cutin")]
+             and re.sub(r"_\d+(_\d+)?$", "", c["card"]) not in ("strip", "blank", "cta", "host_idle", "host_talk", "cutin")
+             and not c["card"].startswith("host_scene")]           # the host drawn in layers is a picture, not text
     for i, c in enumerate(texts):
         for d in texts[i + 1:]:
             a, b = c["box"], d["box"]

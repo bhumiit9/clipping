@@ -877,6 +877,37 @@ def build_clip(root, clip, tmp):
             iw, ih = Image.open(p).size
             BOXES[str(p)] = [px, py, px + iw, py + ih]
             ovs.append((p, a, z, en))
+    # "host_scene": {"box": [x, y, size], "from": t0, "to": t1}: the page's host stands IN the picture (on the
+    # footage itself, e.g. on the stage floor), popping up into place at t0, bobbing gently, its mouth moving with
+    # the music; the small strip host hides from t0 so there is only ever one. Pick the box off every face
+    # (check the faces across the stretch first); its words stay in the strip.
+    if clip.get("host_scene") and HOST.get(str(root)) and hplan:
+        sc = clip["host_scene"]
+        x, y, size = (int(v) for v in sc["box"])
+        t0, t1 = float(sc.get("from", 0.0)), float(sc.get("to", total + 1))
+        h = HOST[str(root)]
+        for k, q in enumerate(ovs):                       # the strip character steps out when the scene one steps in
+            if Path(q[0]).stem in ("host_idle", "host_talk") and len(q) > 3 and q[3]:
+                ovs[k] = (q[0], q[1], q[2], f"({q[3]})*lt(t,{t0:.3f})")
+        shadow = tmp / "host_scene_shadow.png"
+        sh = Image.new("RGBA", (size, size // 5), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).ellipse([size // 8, 0, size - size // 8, size // 5 - 2], fill=(0, 0, 0, 120))
+        sh.save(shadow)
+        idle, talk = tmp / "host_scene_idle.png", tmp / "host_scene_talk.png"
+        Image.open(h["folder"] / h["cfg"].get("idle", "idle.png")).convert("RGBA").resize((size, size), Image.LANCZOS).save(idle)
+        Image.open(h["folder"] / h["cfg"].get("talk", "talk.png")).convert("RGBA").resize((size, size), Image.LANCZOS).save(talk)
+        # pops up 40 px into place over 0.3 s, then bobs 8 px; the mouth opens and closes twice a second
+        ybob = f"{y}+8*sin(2*PI*0.8*(t-{t0:.3f}))+40*max(0\\,1-(t-{t0:.3f})/0.3)"
+        OFFS[str(shadow)] = (x, y + size - size // 10)
+        OFFS[str(idle)] = (x, ybob)
+        OFFS[str(talk)] = (x, ybob)
+        on = f"between(t,{t0:.3f},{t1:.3f})"
+        mouth = "lt(mod(t,0.5),0.25)"
+        ovs += [(shadow, t0, t1), (idle, t0, t1, f"{on}*not({mouth})"), (talk, t0, t1, f"{on}*{mouth}")]
+        for q in (idle, talk):
+            BOXES[str(q)] = [x, y, x + size, y + size]
+        BOXES[str(shadow)] = [x, y + size - size // 10, x + size, y + size + size // 10]
+        print(f"   host in the picture at x {x}, y {y}, {size} px, {t0:.1f}-{min(t1, total):.1f} s")
     # "cutins": [[t0, t1], ...]: the picture cuts to a full-frame card of the page's host (our own character, no
     # text) for a moment while the live sound keeps running underneath; only when the user asks for it (it breaks
     # the one-unbroken-picture default on purpose)
