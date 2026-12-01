@@ -9,5 +9,6 @@
  "body": "#7B3FE4",
  "tts_cmd": null,
  "style": "chest",
- "default_on": false
+ "default_on": true,
+ "default_note": "On for every @frameloots clip, campaign and organic, from 2026-12-01. A brief that forbids added edits or overlays sets \"host\": false in its rules.json. Campaign clips stay captions-only."
 }

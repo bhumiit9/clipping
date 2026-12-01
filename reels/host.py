@@ -16,9 +16,9 @@ usage: host.py make <channel> [--name Loot] [--style chest|mic|cam] [--accent #h
 
 On or off, per campaign (rules.json): "host": true or false, and "host_note" for what the brief says about added
 edits, overlays, music or AI voices (read it first: some briefs forbid added edits). With "host" missing or null
-the page's default applies: hosts\<channel>\host.json "default_on" (true for @clipscartell, whose reach Instagram
-cut for unoriginal content; false for @frameloots and @loudclipps). A brief that forbids added edits gets an
-explicit "host": false.
+the page's default applies: hosts\<channel>\host.json "default_on" (true for all three pages: Loot, Echo and
+Cammy; Instagram had cut @clipscartell's reach for unoriginal content). A brief that forbids added edits or
+overlays gets an explicit "host": false, which always wins.
 The host follows the page: hosts\<rules.json channel>\host.json. edit_viral.py then, for every clip:
   - puts the character (150 px) and its speech bubble in the corner and spot inside the apps' safe zones that
     cover none of the facecam, the in-game cam, the middle of the action or the hook (or the least of them, with
@@ -246,7 +246,7 @@ def voice_allowed(root: Path, rules: dict) -> bool:
 
 def host_on(rules: dict) -> tuple[bool, str]:
     """Is the host on for this campaign, and why. rules.json "host": true / false decides; when it is missing or
-    null, the page's own default does (hosts\\<channel>\\host.json "default_on"; on for @clipscartell)."""
+    null, the page's own default does (hosts\\<channel>\\host.json "default_on"; on for all three pages)."""
     if rules.get("host") is not None:
         return bool(rules["host"]), "rules.json"
     cfg = load(HOSTS / str(rules.get("channel")) / "host.json", {})

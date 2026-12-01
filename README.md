@@ -116,9 +116,9 @@ when Instagram treats plain clips as unoriginal.
   YouTubers and streamers: a teal webcam with a live light, lime). They are drawn by the script, ours, and
   resemble no real creator, celebrity or brand logo.
 - Per campaign: `"host": true` or `false` in `rules.json`; missing or `null` (the template) follows the page's
-  default, `"default_on"` in `hosts\<channel>\host.json`. **Cammy is on by default for every @clipscartell clip**,
-  campaign and organic, since Instagram cut that page's reach for unoriginal content; Loot and Echo are off by
-  default. `"host_note"` holds what the brief says about added edits, overlays, music or AI voices; a brief that
+  default, `"default_on"` in `hosts\<channel>\host.json`. **The host is on by default for every clip of all three
+  pages**, campaign and organic (Loot, Echo, Cammy), since Instagram cut @clipscartell's reach for unoriginal
+  content. `"host_note"` holds what the brief says about added edits, overlays, music or AI voices; a brief that
   forbids added edits gets `"host": false`. Then `host.py lines <campaign>` drafts each
   clip's setup line into `plan\host_lines.json`; rewrite the drafts, and `edit_viral.py` does the rest.
 - Placement: the character and its speech bubble go in the corner inside Instagram's caption and button safe

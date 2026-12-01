@@ -40,7 +40,7 @@
   "violence_banned": true,
   "ai_voice_banned": true,
   "host": null,
-  "host_note": "null = the page's default (on for @clipscartell, off for the others). Write what the brief says about added edits, overlays, music or AI voices; if it forbids added edits, set host to false.",
+  "host_note": "null = the page's default (on for all three pages). Write what the brief says about added edits, overlays, music or AI voices; if it forbids added edits, set host to false.",
   "keep_live_days": 30,
   "max_reposts": 5,
   "engagement_min": 0.005,

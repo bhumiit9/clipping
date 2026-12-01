@@ -9,5 +9,6 @@
  "accent": "#FFC83D",
  "body": "#FF3D7F",
  "tts_cmd": null,
- "default_on": false
+ "default_on": true,
+ "default_note": "On for every @loudclipps clip, campaign and organic, from 2026-12-01. A brief that forbids added edits or overlays sets \"host\": false in its rules.json. Campaign clips stay captions-only."
 }

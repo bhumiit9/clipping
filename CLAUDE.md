@@ -78,8 +78,8 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
 - Text stays clear of the apps' own buttons and caption block: captions are at most 712 px wide and end above
   y=1497 (`edit_viral.py` does this; `finish.py` checks every card). Don't override it with wider or lower text.
 - Page host (`reels\host.py`): rules.json `"host": true / false` decides per campaign; missing or null = the page's
-  default in `hosts\<channel>\host.json`: **on for every @clipscartell clip, campaign and organic** (Instagram cut
-  its reach for unoriginal content), off for @frameloots and @loudclipps. Read `host_note` and the brief first
+  default in `hosts\<channel>\host.json`: **on for every clip of all three pages, campaign and organic** (Loot,
+  Echo, Cammy; Instagram had cut @clipscartell's reach for unoriginal content). Read `host_note` and the brief first
   (some ban added edits, overlays, music or AI voices): such a campaign gets `"host": false`. Every rules.json,
   organic ones included, names its channel. The host is our own character, never a
   streamer's face or voice. On campaign posts it is captions-only; a host voice only on organic posts with
