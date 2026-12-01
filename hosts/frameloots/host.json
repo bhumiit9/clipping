@@ -8,5 +8,6 @@
  "accent": "#FFD60A",
  "body": "#7B3FE4",
  "tts_cmd": null,
- "style": "chest"
+ "style": "chest",
+ "default_on": false
 }

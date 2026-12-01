@@ -14,8 +14,11 @@ usage: host.py make <channel> [--name Loot] [--style chest|mic|cam] [--accent #h
                                                       dropped there by hand. No voice = captions only.
        host.py status <campaign>                     what edit_viral.py will do for this campaign
 
-Turning it on, per campaign (rules.json): "host": true, and "host_note" for what the brief says about added
-edits, overlays, music or AI voices (read it before turning the host on: some briefs forbid added edits).
+On or off, per campaign (rules.json): "host": true or false, and "host_note" for what the brief says about added
+edits, overlays, music or AI voices (read it first: some briefs forbid added edits). With "host" missing or null
+the page's default applies: hosts\<channel>\host.json "default_on" (true for @clipscartell, whose reach Instagram
+cut for unoriginal content; false for @frameloots and @loudclipps). A brief that forbids added edits gets an
+explicit "host": false.
 The host follows the page: hosts\<rules.json channel>\host.json. edit_viral.py then, for every clip:
   - puts the character (150 px) and its speech bubble in the corner and spot inside the apps' safe zones that
     cover none of the facecam, the in-game cam, the middle of the action or the hook (or the least of them, with
@@ -241,19 +244,30 @@ def voice_allowed(root: Path, rules: dict) -> bool:
     return not voice_blocked_reason(root, rules)
 
 
+def host_on(rules: dict) -> tuple[bool, str]:
+    """Is the host on for this campaign, and why. rules.json "host": true / false decides; when it is missing or
+    null, the page's own default does (hosts\\<channel>\\host.json "default_on"; on for @clipscartell)."""
+    if rules.get("host") is not None:
+        return bool(rules["host"]), "rules.json"
+    cfg = load(HOSTS / str(rules.get("channel")) / "host.json", {})
+    return bool(cfg.get("default_on")), f"page default (hosts/{rules.get('channel')}/host.json)"
+
+
 def setup(root: Path) -> dict | None:
     """What edit_viral.py needs for this campaign, or None when the host is off. Exits on a half-set-up host."""
     rules = load(root / "rules.json", {})
-    if not rules.get("host"):
+    on, why = host_on(rules)
+    if not on:
         return None
     ch = rules.get("channel")
     folder = HOSTS / (ch or "-")
     cfg = load(folder / "host.json", None)
     if not cfg:
-        sys.exit(f'rules.json turns the host on, but there is no hosts\\{ch}\\host.json: run host.py make {ch}')
+        sys.exit(f'the host is on ({why}), but there is no hosts\\{ch}\\host.json: run host.py make {ch}')
     lines = load(root / "plan" / "host_lines.json", {})
     if not lines:
-        sys.exit("rules.json turns the host on, but plan\\host_lines.json is missing: run host.py lines <campaign>")
+        sys.exit(f"the host is on ({why}), but plan\\host_lines.json is missing: run host.py lines <campaign>, "
+                 "rewrite the drafts, then render")
     if rules.get("host_note"):
         print(f"host on. Campaign note: {rules['host_note']}")
     return {"cfg": cfg, "folder": folder, "lines": lines, "voice": voice_allowed(root, rules), "root": root}
@@ -415,7 +429,8 @@ def overlays(h: dict, clip_id: str, tmp: Path, protected: dict, total: float, ct
 def cmd_status(root: Path) -> None:
     rules = load(root / "rules.json", {})
     ch = rules.get("channel")
-    print(f"campaign {root.name}, channel {ch}: host {'ON' if rules.get('host') else 'off'}"
+    on, why = host_on(rules)
+    print(f"campaign {root.name}, channel {ch}: host {'ON' if on else 'off'} ({why})"
           + (f" · note: {rules['host_note']}" if rules.get("host_note") else ""))
     print(f"  character: {'hosts/' + str(ch) + '/host.json' if (HOSTS / str(ch) / 'host.json').exists() else 'none (host.py make)'}")
     print(f"  lines: {len(load(root / 'plan' / 'host_lines.json', {}))} clips in plan/host_lines.json")

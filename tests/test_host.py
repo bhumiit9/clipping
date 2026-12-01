@@ -110,12 +110,24 @@ class Rules(unittest.TestCase):
         self.assertFalse(host.voice_allowed(own, {"host": True, "host_voice": True, "ai_voice_banned": True}))
         self.assertFalse(host.voice_allowed(own, {"host": True}))
 
-    def test_off_by_default(self):
+    def test_page_defaults(self):
+        # Cammy is on for every @clipscartell clip unless a campaign says otherwise; Loot and Echo are off
+        self.assertEqual(host.host_on({"channel": "clipscartell"})[0], True)
+        self.assertEqual(host.host_on({"channel": "clipscartell", "host": None})[0], True)
+        self.assertEqual(host.host_on({"channel": "clipscartell", "host": False})[0], False)   # a brief forbids it
+        self.assertEqual(host.host_on({"channel": "frameloots"})[0], False)
+        self.assertEqual(host.host_on({"channel": "loudclipps"})[0], False)
+        self.assertEqual(host.host_on({"channel": "loudclipps", "host": True})[0], True)
+        self.assertEqual(host.host_on({})[0], False)
         (self.tmp / "rules.json").write_text(json.dumps({"channel": "frameloots"}))
         self.assertIsNone(host.setup(self.tmp))
         template = json.loads((REPO / "campaigns" / "_template" / "rules.json").read_text())
-        self.assertIs(template["host"], False)
+        self.assertIsNone(template["host"])                    # new campaigns follow their page
         self.assertIn("host_note", template)
+
+    def test_clipscartell_campaign_is_captions_only(self):
+        camp = self.tmp / "speed_stream"
+        self.assertFalse(host.voice_allowed(camp, {"channel": "clipscartell"}))
 
     def test_plan_check_on_host_voice(self):
         (self.tmp / "clips").mkdir()

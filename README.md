@@ -115,8 +115,11 @@ when Instagram treats plain clips as unoriginal.
   celebrities, football, music, movies: a pink stage microphone under gold stars) and **Cammy** (@clipscartell,
   YouTubers and streamers: a teal webcam with a live light, lime). They are drawn by the script, ours, and
   resemble no real creator, celebrity or brand logo.
-- Per campaign: `"host": true` in `rules.json` turns it on (the template has `false`), and `"host_note"` holds what
-  the brief says about added edits, overlays, music or AI voices. Then `host.py lines <campaign>` drafts each
+- Per campaign: `"host": true` or `false` in `rules.json`; missing or `null` (the template) follows the page's
+  default, `"default_on"` in `hosts\<channel>\host.json`. **Cammy is on by default for every @clipscartell clip**,
+  campaign and organic, since Instagram cut that page's reach for unoriginal content; Loot and Echo are off by
+  default. `"host_note"` holds what the brief says about added edits, overlays, music or AI voices; a brief that
+  forbids added edits gets `"host": false`. Then `host.py lines <campaign>` drafts each
   clip's setup line into `plan\host_lines.json`; rewrite the drafts, and `edit_viral.py` does the rest.
 - Placement: the character and its speech bubble go in the corner inside Instagram's caption and button safe
   zones that covers none of the facecam, the streamer's in-game cam, the middle of the action or the hook. When no

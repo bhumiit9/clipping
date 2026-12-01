@@ -8,5 +8,6 @@
  "signoff": "Follow @loudclipps for more",
  "accent": "#FFC83D",
  "body": "#FF3D7F",
- "tts_cmd": null
+ "tts_cmd": null,
+ "default_on": false
 }
