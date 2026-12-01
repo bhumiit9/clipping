@@ -99,8 +99,11 @@ def http(method: str, url: str, *, params=None, form=None, body=None, headers=No
         try:
             j = json.loads(raw)
             msg = (j.get("error") or {}).get("message") if isinstance(j.get("error"), dict) else j.get("error_description") or j.get("error")
+            if not msg and isinstance(j.get("debug_info"), dict):     # rupload.facebook.com reports errors here
+                msg = f"{j['debug_info'].get('type', '')}: {j['debug_info'].get('message', '')}"
+            msg = msg or raw[:300].decode("utf-8", "replace")
         except Exception:  # noqa: BLE001
-            msg = raw[:200].decode("utf-8", "replace")
+            msg = raw[:300].decode("utf-8", "replace")
         raise ApiError(f"{e.code} from {urllib.parse.urlparse(url).hostname}: {msg}") from None
     except (urllib.error.URLError, OSError) as e:
         raise ApiError(f"can't reach {urllib.parse.urlparse(url).hostname}: {e}") from None
