@@ -165,7 +165,7 @@ def plan(folder: Path) -> list[dict]:
                   "key": f"{p['id']}|{pl}", "when": when(p), "clip": folder / p["file"], "block": None, "state": "waiting"}
             done = logged.get((p["id"], pl))
             sc = (scores.get(Path(p["file"]).stem) or {}).get("score")
-            if done and done.get("status") in ("posted", "scheduled"):
+            if done and done.get("status") in ("posted", "scheduled", "private"):   # private: uploaded, YouTube held it
                 it["state"] = done["status"]
             elif done and done.get("status") == "publishing":
                 it["state"], it["block"] = "blocked", "a publish was started and not confirmed: check the account before retrying"
@@ -249,14 +249,15 @@ def yt_access(channel: str) -> str:
 def yt_post(it: dict) -> dict:
     p, clip = it["post"], it["clip"]
     tok = yt_access(it["channel"])
-    title = (p.get("yt_title") or p.get("hook") or p.get("caption", "").split("\n")[0]).replace("*", "").strip()[:100]
+    title, tags = yt_text(p)
     ahead = it["when"] - datetime.now(IST) > timedelta(minutes=15)
     status = {"privacyStatus": "private" if ahead else "public", "selfDeclaredMadeForKids": False}
     if ahead:
         status["publishAt"] = it["when"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     if p.get("ai_voice") or p.get("ai_generated"):
         status["containsSyntheticMedia"] = True
-    meta = {"snippet": {"title": title, "description": p.get("caption", ""), "categoryId": str(it["chan"].get("yt_category", "20"))},
+    meta = {"snippet": {"title": title, "description": p.get("caption", "").replace("<", "‹").replace(">", "›")[:5000],
+                        "tags": tags, "categoryId": str(it["chan"].get("yt_category", "20"))},
             "status": status}
     size = clip.stat().st_size
     _, hdr = http("POST", f"{G_API}/upload/youtube/v3/videos", params={"uploadType": "resumable", "part": "snippet,status"},
@@ -269,8 +270,24 @@ def yt_post(it: dict) -> dict:
     v, _ = http("PUT", loc, body=clip.read_bytes(), timeout=3600, headers={"Authorization": f"Bearer {tok}", "Content-Type": "video/mp4"})
     if not v.get("id"):
         raise ApiError(f"upload finished without a video id: {str(v)[:200]}")
-    return {"status": "scheduled" if ahead else "posted", "media_id": v["id"], "url": f"https://www.youtube.com/shorts/{v['id']}",
-            "privacy": (v.get("status") or {}).get("privacyStatus"), "at": datetime.now(IST).isoformat(timespec="minutes")}
+    res = {"status": "scheduled" if ahead else "posted", "media_id": v["id"], "url": f"https://www.youtube.com/shorts/{v['id']}",
+           "privacy": (v.get("status") or {}).get("privacyStatus"), "at": datetime.now(IST).isoformat(timespec="minutes")}
+    # YouTube keeps every upload from a Google project that hasn't passed its API audit private, whatever was asked:
+    # say so instead of reporting a Short as live that nobody can see
+    if not ahead and res["privacy"] != "public":
+        res["status"] = "private"
+        res["note"] = ("YouTube kept it private: uploads from this Google project stay private until YouTube's API "
+                       "audit is passed (setup\\API_POSTING.md). Make it public in YouTube Studio, or post it there.")
+    return res
+
+
+def yt_text(p: dict) -> tuple[str, list[str]]:
+    """Title and tags for a Short: the plan's yt_title, else the hook, else the caption's first line (no "*" marks,
+    no < or > which YouTube refuses, at most 100 characters); tags are the caption's hashtags without the "#"."""
+    raw = p.get("yt_title") or p.get("hook") or p.get("caption", "").split("\n")[0]
+    title = re.sub(r"\s+", " ", raw.replace("*", "").replace("<", "").replace(">", "")).strip()[:100].strip()
+    tags = list(dict.fromkeys(re.findall(r"#(\w+)", p.get("caption", ""))))[:15]
+    return title or "Short", tags
 
 
 def yt_auth(channel: str) -> None:
@@ -385,7 +402,8 @@ def do_post(it: dict) -> bool:
         print(f"FAILED  {show(it)}\n        {e}")
         return False
     log_set(it["folder"], p["id"], it["platform"], date=p["date"], time_ist=p["time"], file=p["file"], **res)
-    print(f"{res['status'].upper():9} {it['folder'].name}/{p['id']} on {it['platform']}: {res.get('url')}")
+    print(f"{res['status'].upper():9} {it['folder'].name}/{p['id']} on {it['platform']}: {res.get('url')}"
+          + (f"\n          {res['note']}" if res.get("note") else ""))
     return True
 
 

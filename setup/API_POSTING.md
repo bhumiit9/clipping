@@ -48,9 +48,18 @@ the Facebook-login kind.
    script saves the sign-in in `.env` by itself (`YT_REFRESH_TOKEN__MY_CHANNEL`) without showing it.
 6. `reels\post_api.py check my.channel` should print OK.
 
-Upload one clip first and look at it in YouTube Studio. If it stays private after its scheduled time with a note
-about API uploads, the Google project needs YouTube's API audit before API uploads can go public; until then keep
-scheduling in YouTube Studio.
+7. Posting from a Claude cloud session too: add the same three values (`YT_CLIENT_ID`, `YT_CLIENT_SECRET`,
+   `YT_REFRESH_TOKEN__MY_CHANNEL`) as environment variables in that environment's settings, the way the
+   `IG_TOKEN__...` keys are set. Never paste them into chat and never commit them.
+
+Each upload sends the finished clip byte for byte, with the title from the plan's `yt_title` (else the hook, else the
+caption's first line), the caption as the description and its hashtags as tags, and returns the Short's link
+(`https://www.youtube.com/shorts/<id>`) for the Content Rewards submission.
+
+YouTube keeps every upload from a Google project that hasn't passed its **API audit** private, whatever was asked
+(projects made after July 2020). `post_api.py` reports such an upload as PRIVATE with a note instead of POSTED. Until
+the audit is passed (YouTube API Services, "audit and quota extension" form in the Google Cloud console), make each
+Short public in YouTube Studio after upload, or post it there.
 
 ## The timer (Instagram only)
 
