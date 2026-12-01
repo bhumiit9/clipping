@@ -808,7 +808,8 @@ def build_clip(root, clip, tmp):
             overlay_png(p, lambda d, img, t=txt: strip_hook(d, 200 + (HOOK_BAND - STRIP_H) // 2, t.upper()))
             ovs.append((p, float(a), float(z)))
             continue
-        overlay_png(p, lambda d, img, t=txt: caption_card(d, t.upper()), box=CAP_BOX[0])
+        case = (lambda t: t) if clip.get("caption_case") == "lower" else str.upper   # "lower": a brief asks for it
+        overlay_png(p, lambda d, img, t=case(txt): caption_card(d, t), box=CAP_BOX[0])
         caps.append((p, float(a), float(z)))
     caps.sort(key=lambda c: c[1])
     if stack_strip:   # the hook (then the host's line) has the strip first; the captions take over after them
