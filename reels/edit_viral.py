@@ -350,6 +350,17 @@ def caption_pngs(tmp, key, text, dur):
 
 
 CAPTION_DROP = {"um", "uh", "umm", "uhh", "erm", "hmm"}
+EXPLICIT = re.compile(r"^(fuck\w*|motherfuck\w*|shit\w*|bullshit|bitch\w*|ass|asses|asshole\w*|dumbass|damn\w*|"
+                      r"goddamn\w*|hell|dick\w*|pussy|cock\w*|cunt\w*|whore\w*|slut\w*|hoe|hoes|bastard\w*|"
+                      r"nigg\w*|fag\w*|retard\w*|piss\w*|tits?|boobs?|sex\w*|porn\w*)$")
+
+
+def explicit(word: str) -> bool:
+    """Swear words, slurs and sexual words: shown on screen never (a masked "s**t" counts too)."""
+    w = re.sub(r"[^a-z*']", "", word.lower()).strip("'")
+    return "*" in w or bool(EXPLICIT.match(re.sub(r"'s$", "", w)))
+
+
 VIOLENT_CAPTION = {"kill", "kills", "killed", "killing", "murder", "dead", "death", "blood", "bloody", "shoot",
                    "shooting", "shot", "headshot", "execute", "execution", "massacre", "gore", "stab", "slaughter",
                    "violent", "violence", "gun", "guns"}
@@ -374,8 +385,10 @@ def timed_caption_pngs(tmp, key, words, start, speed, dur):
             cur = []
     if cur:
         phrases.append(cur)
-    # no violent wording on screen (CLAUDE.md): a phrase with such a word gets no caption card; the sound stays
-    phrases = [ph for ph in phrases if not any(re.sub(r"[^a-z]", "", x[2].lower()) in VIOLENT_CAPTION for x in ph)]
+    # no violent, explicit or sexual wording on screen (CLAUDE.md): a phrase with such a word gets no caption card,
+    # so what's left still reads naturally ("that's a big boy", not "he big as boy"); the sound stays
+    phrases = [ph for ph in phrases if not any(re.sub(r"[^a-z]", "", x[2].lower()) in VIOLENT_CAPTION
+                                               or explicit(x[2]) for x in ph)]
     flat = [(pi, wi) for pi, ph in enumerate(phrases) for wi in range(len(ph))]
     out = []
     for n, (pi, wi) in enumerate(flat):

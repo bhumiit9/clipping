@@ -51,6 +51,21 @@ class Strip(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_no_explicit_words_on_screen(self):
+        import shutil
+        import tempfile
+        self.assertTrue(ev.explicit("S**T") and ev.explicit("Hell,") and ev.explicit("fucking"))
+        self.assertFalse(ev.explicit("class") or ev.explicit("shell") or ev.explicit("hello"))
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            words = [[0.0, 0.3, "damn"], [0.3, 0.6, "he"], [0.6, 0.9, "big"], [1.0, 1.3, "that's"],
+                     [1.3, 1.6, "a"], [1.6, 1.9, "big"], [2.0, 2.3, "boy."]]
+            out = ev.timed_caption_pngs(tmp, "e", words, 0.0, 1.0, 5.0)
+            self.assertTrue(out)
+            self.assertTrue(all(a >= 0.9 for _p, a, _z in out), out)       # "damn he big" never shown
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_finish_fails_text_on_face_or_game(self):
         face = {"card": "face", "protected": "face", "box": [61, 200, 1019, 760]}
         game = {"card": "game", "protected": "action", "box": [0, 892, 1080, 1500]}
