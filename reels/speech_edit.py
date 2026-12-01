@@ -95,10 +95,12 @@ def find(words, phrase, near, window=25.0):
     return best, best + len(toks) - 1
 
 
-def by_time(words, t0, t1):
+def by_time(words, t0, t1, quiet=False):
     """First and last word inside [t0, t1] seconds (a word half in counts)."""
     idx = [i for i, w in enumerate(words) if w[1] > t0 + 0.02 and w[0] < t1 - 0.02]
     if not idx:
+        if quiet:
+            return None
         sys.exit(f"no words between {t0}s and {t1}s")
     return idx[0], idx[-1]
 
@@ -200,6 +202,14 @@ def main():
         cbase = dict(base, **({"focus": c["focus"]} if c.get("focus") else {}))
         beats, zi, saved = [], 0, 0.0
         for seg in c["segments"]:
+            if len(seg) == 2 and by_time(words, float(seg[0]), float(seg[1]), quiet=True) is None:
+                # a stretch with no words (a scream, a laugh): the picture and sound as they are, no caption
+                bt = {"src": source, "start": round(float(seg[0]), 2), "end": round(float(seg[1]), 2),
+                      "zoom": czooms[zi % 2], "sfx": "none"}
+                bt.update(cbase)
+                beats.append(bt)
+                zi += 1
+                continue
             if len(seg) == 2:                              # [start s, end s]: the words between them
                 a, b = by_time(words, float(seg[0]), float(seg[1]))
             else:

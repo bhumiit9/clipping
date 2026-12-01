@@ -43,10 +43,11 @@ cuts, word captions and the backstory check).
    that was introduced before it; the big reaction landing in the first 3 s (its cause happened before the clip).
    Under 0.6 = needs context: dropped (or kept and flagged with --keep-context). Because start sentences are
    searched, a window that can take in its own setup does so and passes.
-   Payoff first: the clip opens on a 1-2 s cold open of the reaction itself (the words spoken at the peak, e.g.
-   "No way! I made it!"), then plays the build-up and ends right after the same reaction. So the payoff lands in
-   the first second or two, and the hook is in frame 1. A moment with no spoken reaction to open on, or whose
-   reaction line points back at earlier talk, is dropped (--no-cold-open turns this off).
+   Payoff first: the clip opens on a 1-2 s cold open of the reaction itself (a hook word or exclamation at the
+   peak, e.g. "No way! I made it!"; else whatever was said at the loud peak; else the reaction's own sound and
+   picture when Whisper wrote no words for it), then plays the build-up and ends right after the same reaction. So the payoff lands in
+   the first second or two, and the hook is in frame 1. A moment with nothing loud or said at its peak to open on,
+   or whose reaction line points back at earlier talk, is dropped (--no-cold-open turns this off).
 4. Picks the best --top moments, non-overlapping, and writes:
    analysis\hype_moments.json / .md   ranked moments: scores, reasons, the context check's notes
    analysis\<source>\hype_curve.json   the per-second audio, chat and hype curves
@@ -253,7 +254,27 @@ def teaser(words: list[tuple], peak: int, end: int) -> dict | None:
         if words[j][1] - words[k][0] >= TEASER[0] * 0.6 and j > k:
             text = " ".join(x[2] for x in words[k:j + 1])
             return {"start": round(words[k][0], 2), "end": round(words[j][1], 2), "text": text,
-                    "length": round(words[j][1] - words[k][0] + 0.3, 2)}
+                    "length": round(words[j][1] - words[k][0] + 0.3, 2), "kind": "hook words"}
+    return None
+
+
+def cold_open(words: list[tuple], peak: int, end: int, audio: np.ndarray) -> dict | None:
+    """The 1-2 s the clip opens on. First choice: a hook word, laugh or exclamation at the reaction. Real
+    transcripts rarely write a scream as "No way!", so then: whatever was said at the loud peak itself. Then: the
+    reaction's own sound and picture with no words (a scream, a laugh Whisper left out). None = nothing loud there."""
+    tz = teaser(words, peak, end)
+    if tz:
+        return tz
+    loud = int(np.argmax(audio[max(0, peak - 2):peak + 3])) + max(0, peak - 2) if len(audio) else peak
+    near = [w for w in words if loud - 0.5 <= w[0] <= loud + 1.8]
+    if len(near) >= 2 and not BACKREF.search(" ".join(w[2] for w in near)):
+        a, b = near[0][0], min(near[-1][1], near[0][0] + TEASER[1])
+        near = [w for w in near if w[1] <= b + 0.01] or near[:2]
+        return {"start": round(a, 2), "end": round(near[-1][1], 2), "text": " ".join(w[2] for w in near),
+                "length": round(near[-1][1] - a + 0.3, 2), "kind": "words at the peak"}
+    if len(audio) and audio[loud] >= 0.5:
+        return {"start": round(max(0.0, loud - 0.3), 2), "end": round(loud + 1.5, 2), "text": "",
+                "length": 1.8, "kind": "the reaction's own sound"}
     return None
 
 
@@ -489,7 +510,8 @@ def main() -> None:
              "words": words.round(3).tolist(), "hype": hype.round(3).tolist()}), encoding="utf-8")
         sil = fm.silences(src, analysis, name, meta["duration"])
         if cam_arg == "auto":
-            cams[name] = find_cam(src, meta["duration"], analysis / name / "cam_check.jpg")
+            cam = find_cam(src, meta["duration"], analysis / name / "cam_check.jpg")
+            cams[name] = [round(float(v), 3) for v in cam] if cam else None
         elif cam_arg != "none":
             cams[name] = [float(v) for v in cam_arg.split(",")]
         else:
@@ -500,7 +522,7 @@ def main() -> None:
               + (f", facecam at {cams[name]}" if cams[name] else ", no facecam") + (f" ({'; '.join(anotes)})" if anotes else ""),
               flush=True)
         for p in pk:
-            tz = teaser(allw, p, reaction_end(hype, p)) if cold else None
+            tz = cold_open(allw, p, reaction_end(hype, p), audio) if cold else None
             alts = []                                   # every window for this peak, best first
             for s0, e0, inside, before in windows(sents, p, n, lo, hi, hype, sil, tz["length"] if tz else 0.0):
                 w = score_window(s0, e0, inside, before, hype, audio, chat, sents, tz, words)
@@ -509,7 +531,7 @@ def main() -> None:
                     w["signals"] = signals_at({"audio": audio, "chat": chat, "words": words}, p)
                     if cold and not tz:
                         w["context_notes"] = w["context_notes"] + [
-                            "no spoken reaction at the peak to open on: the payoff wouldn't land in the first 2 s"]
+                            "nothing loud or said at the peak to open on: the payoff wouldn't land in the first 2 s"]
                         w["needs_context"] = True
                     alts.append(w)
             if alts:

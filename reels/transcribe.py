@@ -48,7 +48,9 @@ def load_model(size: str, cpu: bool):
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    argv = sys.argv[1:]
+    takes = {"--model", "--windows"}                 # options with a value: the value is not a source name
+    args = [x for k, x in enumerate(argv) if not x.startswith("--") and not (k and argv[k - 1] in takes)]
     if not args:
         sys.exit(__doc__)
 
