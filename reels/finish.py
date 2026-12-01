@@ -9,6 +9,7 @@ For every clips\<id>.mp4 (all of them when none is named):
             sound to be attached ("audio": "platform" on the post or "mute": true on the clip), is left alone.
   FILE      1080x1920, H.264 + AAC in mp4, 60 fps or less, SDR, within the length each planned platform takes
             (Reels 90 s, Shorts 180 s, TikTok 600 s); FAIL when a platform would reject or downgrade it.
+  FACE/ACTION: on stack clips, no text on the facecam panel or the game frame (both recorded in layout.json); a FAIL.
   SAFE ZONE where the text sits (clips\layout.json, written by edit_viral.py) against what the apps draw on top:
             the caption block along the bottom and the button column on the lower right are FAIL, the header
             along the top and the left edge are WARN. Fix in edit.json or re-render; never post text under a button.
@@ -110,10 +111,28 @@ def check_file(info: dict, platforms: list[str]) -> tuple[list[str], list[str]]:
 def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], list[str]]:
     fail, warn = set(), set()
     safe_top = int(H * max(TOP.get(p, 0.13) for p in platforms))
+    # the creator's face and the gameplay (stack layout): no text may sit on them, the host may not sit on the face
+    keep = [c for c in cards if c.get("protected")]
     for c in cards:
+        if c.get("protected"):
+            continue
+        name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
+        if name in ("strip", "blank", "cta"):
+            continue
+        host_card = name.startswith("host_")
+        for k in keep:
+            if host_card and k["protected"] != "face":
+                continue
+            a, b = c["box"], k["box"]
+            if min(a[2], b[2]) - max(a[0], b[0]) > 2 and min(a[3], b[3]) - max(a[1], b[1]) > 2:
+                fail.add(f"{name} covers the {'facecam' if k['protected'] == 'face' else 'gameplay'} "
+                         f"(y {max(a[1], b[1])}-{min(a[3], b[3])}): text belongs in the caption strip")
+    for c in cards:
+        if c.get("protected"):
+            continue
         x0, y0, x1, y1 = c["box"]
         name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
-        panel = name in ("cta", "blank")                       # full-width cards: the box is the card, not its words
+        panel = name in ("cta", "blank", "strip")              # full-width cards: the box is the card, not its words
         if y1 > SAFE_BOTTOM and not panel:
             fail.add(f"{name} text reaches y={y1}: the apps' caption block covers everything below {SAFE_BOTTOM}")
         if x1 > SAFE_RIGHT and y1 > COLUMN_FROM and not panel:

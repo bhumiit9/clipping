@@ -53,7 +53,7 @@ analyze.py · subs.py · gore_check.py · host.py (the page's optional host: a s
 brightness, YouTube replay heatmap) · edit_viral.py (beats: cuts, zooms, word captions, end card; no whoosh; top quality, no size limit) ·
 make_photo_frame.py (builds the desk frames in frames\ from the real desk photos) · speech_edit.py + speaker.py + transcribe.py (talking footage: word-timed captions over one continuous take; pause/um trimming only with --tighten,
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old
-drawn frame, not used) · render.py (old TV-frame style) · sound_events.py (hears laughter, screams, cheers, gasps; optional, needs mediapipe + models\yamnet.tflite) · judge.py (the nine-part content score the agent gives each shortlisted moment: hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch; under the channel's `min_judge`, default 60, is dropped) · post_api.py (posts approved clips through the Instagram and YouTube APIs; approve only after the user's yes) · finish.py (last step per clip: sound normalised to -14 LUFS with the picture untouched, file checked against each platform, text checked against the zones the apps cover; a FAIL blocks the clip) · predict.py (pre-publish score out of 100 with weak seconds and fixes, incl. the story arc: open high, spike in 10 s, keep peaking; the pass-mark gate) · make_covers.py · check_plan.py (rules check incl. the ~125-character feed cut on Instagram captions, writes schedule.csv/.ics) · retention.py (retention curve of one clip from YouTube Studio or a reel's Instagram insights: opening loss, drops named by beat, bleed) · hook_shapes.md (standing list of hook shapes that fit clips) ·
+drawn frame, not used) · render.py (old TV-frame style) · sound_events.py (hears laughter, screams, cheers, gasps; optional, needs mediapipe + models\yamnet.tflite) · judge.py (the nine-part content score the agent gives each shortlisted moment: hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch; under the channel's `min_judge`, default 60, is dropped) · post_api.py (posts approved clips through the Instagram and YouTube APIs; approve only after the user's yes) · frame_check.py (contact sheet at 10-90 % of each clip, face found in the facecam panel, no text on the face or game: look at it before calling a clip done) · finish.py (last step per clip: sound normalised to -14 LUFS with the picture untouched, file checked against each platform, text checked against the zones the apps cover; a FAIL blocks the clip) · predict.py (pre-publish score out of 100 with weak seconds and fixes, incl. the story arc: open high, spike in 10 s, keep peaking; the pass-mark gate) · make_covers.py · check_plan.py (rules check incl. the ~125-character feed cut on Instagram captions, writes schedule.csv/.ics) · retention.py (retention curve of one clip from YouTube Studio or a reel's Instagram insights: opening loss, drops named by beat, bleed) · hook_shapes.md (standing list of hook shapes that fit clips) ·
 voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for VoiceStudio) · templates\plan_pdf_template.py
 
 ## Rules that always apply
@@ -77,6 +77,15 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   must carry the AI label on Instagram and YouTube. Never upload or share `likeness\`.
 - Text stays clear of the apps' own buttons and caption block: captions are at most 712 px wide and end above
   y=1497 (`edit_viral.py` does this; `finish.py` checks every card). Don't override it with wider or lower text.
+- **Captions never cover the creator's face or the gameplay** (the user's call, 1 Dec 2026): by default they sit in
+  their own solid strip, small (about 46 px), one line of 2-4 words with an outline. On stack clips the strip is
+  between the facecam and the game (the facecam panel shrinks to make room) and the hook sits there for its first
+  seconds; on other layouts a bar along the bottom above the apps' caption block. `finish.py` fails any text on
+  the facecam panel or the game frame. If there is no clear space, use fewer captions rather than covering the
+  picture. Desk-frame clips keep their captions below the monitor; `"caption_style": "big"` brings back the old
+  big cards only when a campaign asks.
+- Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and
+  the action must be fully visible at every sampled point.
 - Page host (`reels\host.py`): rules.json `"host": true / false` decides per campaign; missing or null = the page's
   default in `hosts\<channel>\host.json`: **on for every clip of all three pages, campaign and organic** (Loot,
   Echo, Cammy; Instagram had cut @clipscartell's reach for unoriginal content). Read `host_note` and the brief first

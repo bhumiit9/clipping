@@ -192,15 +192,18 @@ def draw_text(draw, x, y, txt, f, size, fill, stroke):
     return x
 
 
-def stack_geometry(sw, sh, cam):
+def stack_geometry(sw, sh, cam, strip=0):
     """Layout "stack": facecam panel on top (full width, or narrower when the cam box is tall) and the whole game
-    frame (16:9 -> 1080x608) right under it, the pair centred in the area the app UI leaves free (y 200-1500)."""
+    frame (16:9 -> 1080x608) right under it, the pair centred in the area the app UI leaves free (y 200-1500).
+    strip = height of the caption strip between them (captions and the hook live there, never on the face or the
+    game; the facecam panel gets smaller to make room)."""
     gh = 2 * round(W * sh / sw / 2)
     ar = (sw * cam[2]) / (sh * cam[3])                  # facecam aspect (w/h)
-    th = 2 * round(min(1300 - gh, W / ar) / 2)
+    th = 2 * round(min(1300 - gh - strip, W / ar) / 2)
     cw = 2 * round(min(W, th * ar) / 2)
-    top = 200 + max(0, (1300 - th - gh) // 2)
-    return {"cam_w": cw, "cam_h": th, "game_h": gh, "top": top, "seam": top + th}
+    top = 200 + max(0, (1300 - th - strip - gh) // 2)
+    return {"cam_w": cw, "cam_h": th, "game_h": gh, "top": top, "seam": top + th, "strip_y": top + th,
+            "strip_h": strip, "game_y": top + th + strip}
 
 
 LIT_STAR = "\x00"    # a literal "*" inside a caption word; "*word*" itself means highlight
@@ -235,6 +238,9 @@ def rich(draw, y, text, size, base=WHITE, hi=YELLOW, stroke=8, max_w=W - 120, cx
 OFFS = {}            # overlay file -> (x, y) where it sits on the 1080x1920 canvas
 BOXES = {}           # overlay file -> (x0, y0, x1, y1) of what is actually drawn on it (for the safe-zone check)
 CAP_BAND = (0, 1230, W, 1570)   # every caption card is cut to this same band (the caption track needs one size)
+STRIP_H = 132                   # the caption strip: a solid bar that holds the captions (and, on stack, the hook)
+CAP_STYLE = ["strip"]           # this clip's captions: "strip" (default since 1 Dec 2026: small, one line, in their
+CAP_BOX = [CAP_BAND]            #   own bar, never on the face or the action) or "big" (the old big centred cards)
 
 
 # What the apps draw over a 9:16 video on a phone (Reels, Shorts, TikTok; the widest of the three): the header along
@@ -247,7 +253,23 @@ CAP_W = [CAP_MAX_W, W / 2]   # this clip's caption width and centre: they move o
                              # beside the caption band
 
 
+def strip_caption(draw, text, stroke=5):
+    """One short line (the phrase is at most 3 words) at about 46 px, outlined, centred in the caption strip.
+    Shrinks to fit the safe width; never wraps onto the picture."""
+    x0, y0, x1, y1 = CAP_BOX[0]
+    probe = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    max_w = min(CAP_W[0], CAP_MAX_W) - 2 * stroke
+    size = 46
+    while size > 34 and rich(probe, 0, text, size, stroke=stroke, max_w=10 ** 6) and \
+            text_w(probe, text.replace("*", ""), font(size), size) > max_w:
+        size -= 2
+    y = y0 + (y1 - y0 - int(size * 1.15)) // 2
+    return rich(draw, y, text, size, stroke=stroke, max_w=10 ** 6, cx=CAP_W[1])
+
+
 def caption_card(draw, text, stroke=9):
+    if CAP_STYLE[0] == "strip":
+        return strip_caption(draw, text)
     """Draw one caption card inside the safe area: at most CAP_MAX_W wide and ending above the apps' bottom block.
     A card that would need a third line gets a smaller size first, then moves up."""
     probe = ImageDraw.Draw(Image.new("RGBA", (W, H)))
@@ -307,7 +329,7 @@ def caption_pngs(tmp, key, text, dur):
         phrase = words[g0:g0 + 3]
         marked = " ".join(f"*{x}*" if g0 + k == i else x for k, x in enumerate(phrase))
         p = tmp / f"cap_{key}_{i}.png"
-        overlay_png(p, lambda d, img, m=marked: caption_card(d, m.upper()), box=CAP_BAND)
+        overlay_png(p, lambda d, img, m=marked: caption_card(d, m.upper()), box=CAP_BOX[0])
         out.append((p, i * per, (i + 1) * per))
     return out
 
@@ -350,7 +372,7 @@ def timed_caption_pngs(tmp, key, words, start, speed, dur):
         clean = [x[2].rstrip(".,;:") for x in ph]
         marked = " ".join(f"*{x}*" if k == wi else x for k, x in enumerate(clean))
         p = tmp / f"cap_{key}_{n}.png"
-        overlay_png(p, lambda d, img, m=marked: caption_card(d, m.upper()), box=CAP_BAND)
+        overlay_png(p, lambda d, img, m=marked: caption_card(d, m.upper()), box=CAP_BOX[0])
         out.append((p, t0, t1))
     return out
 
@@ -479,7 +501,7 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
         cx0, cy0, cw0, ch0 = beat["cam"]                       # facecam rect, 0-1 of the source frame
         camw, camh = round(sw * cw0), round(sh * ch0)
         camx, camy = round(sw * cx0), round(sh * cy0)
-        g = stack_geometry(sw, sh, beat["cam"])
+        g = stack_geometry(sw, sh, beat["cam"], beat.get("_strip", 0))
         cwd, th, gh, y0 = g["cam_w"], g["cam_h"], g["game_h"], g["top"]
         # punch-ins happen on the face, so the game frame is always shown whole (the user's call, 21 Nov 2026)
         zc = (f"zoompan=z='{z0}+({z1}-{z0})*on/{max(n - 1, 1)}':d=1:fps={FPS}:"
@@ -496,7 +518,7 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
               f"[g]scale={W}:{gh}:flags=lanczos,setsar=1,split[g1][g2];"
               + (f"[g2]crop={bw}:{bh2}:{bx}:{by},boxblur=24:4[gb];[g1][gb]overlay={bx}:{by}[game];"
                  if beat.get("blur_cam") else "[g1]null[game];[g2]nullsink;") +
-              f"[bg][top]overlay={(W - cwd) // 2}:{y0}[t1];[t1][game]overlay=0:{y0 + th}[v]")
+              f"[bg][top]overlay={(W - cwd) // 2}:{y0}[t1];[t1][game]overlay=0:{g['game_y']}[v]")
     elif layout == "full":
         cw = min(sw, round(sh * 9 / 16))
         cx = max(0, min(sw - cw, round(sw * fx - cw / 2)))
@@ -578,6 +600,18 @@ def build_clip(root, clip, tmp):
         oled = float(clip.get("oled", 1.0))
         for b in beats:
             b["_screen"], b["_quad"], b["_oled"] = frame[1]["screen"], frame[1].get("quad"), oled
+    # captions: their own strip unless the clip asks for the old big cards (desk frames keep theirs below the monitor)
+    CAP_STYLE[0] = clip.get("caption_style", "big" if frame else "strip")
+    CAP_BOX[0] = CAP_BAND
+    stack_strip = None
+    if CAP_STYLE[0] == "strip" and clip.get("layout") == "stack" and clip.get("cam"):
+        sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
+        stack_strip = stack_geometry(sw0, sh0, clip["cam"], STRIP_H)
+        for b in beats:
+            b["_strip"] = STRIP_H
+        CAP_BOX[0] = (0, stack_strip["strip_y"], W, stack_strip["strip_y"] + STRIP_H)
+    elif CAP_STYLE[0] == "strip":                       # a solid bar along the bottom, above the apps' caption block
+        CAP_BOX[0] = (0, SAFE_BOTTOM - 8 - STRIP_H, W, SAFE_BOTTOM - 8)
     parts, t, starts = [], 0.0, []
     for b in beats:                              # layout "stack": the clip's facecam rect unless a beat sets its own
         if clip.get("cam") and "cam" not in b:
@@ -606,6 +640,12 @@ def build_clip(root, clip, tmp):
         hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"),
                  y=int(clip.get("hook_y", frame[1].get("text_top", frame[1]["screen"][1] - 230))),
                  size=int(clip.get("hook_size", 58)))
+    elif clip.get("layout") == "stack" and clip.get("cam") and stack_strip:
+        # the hook sits in the caption strip between facecam and game, small, never on the face or the game
+        sy = stack_strip["strip_y"]
+        overlay_png(tmp / "hook.png", lambda d, img: rich(
+            d, sy + (STRIP_H - 2 * int(44 * 1.15)) // 2 if len(clip.get("hook", "")) > 34 else sy + (STRIP_H - int(44 * 1.15)) // 2,
+            clip.get("hook", ""), 44, stroke=5, max_w=CAP_MAX_W - 10))
     elif clip.get("layout") == "stack" and clip.get("cam"):   # hook on the seam between facecam and game
         sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
         seam = stack_geometry(sw0, sh0, clip["cam"])["seam"]
@@ -639,11 +679,19 @@ def build_clip(root, clip, tmp):
             sp = max(0.5, min(2.0, float(b.get("speed", 1.0))))
             for p, a, z in timed_caption_pngs(tmp, i, b["words"], float(b["start"]), sp, max(0.1, end - b0)):
                 caps.append((p, b0 + a, b0 + z))
+    if stack_strip:   # the hook has the strip for its first seconds; the captions take over after it
+        caps = [(p, max(a, hook_until), z) for p, a, z in caps if z > hook_until + 0.05]
+    if CAP_STYLE[0] == "strip" and (stack_strip or caps):
+        # the strip itself: a solid dark bar, under the text, for the whole clip (z-order: lowest of the overlays)
+        bx0, by0, bx1, by1 = CAP_BOX[0]
+        overlay_png(tmp / "strip.png", lambda d, img: d.rectangle([bx0, by0, bx1 - 1, by1 - 1], fill=(8, 8, 12, 235)),
+                    box=CAP_BOX[0])
+        ovs.insert(0, (tmp / "strip.png", 0.0, total + 1))
     # Speech clips have 60-120 caption cards. One looped input per card makes ffmpeg crawl, so many cards go in as
     # ONE track (concat demuxer, a transparent card in the gaps); a handful stay as separate overlays as before.
     cap_track = None
     if len(caps) >= 16:
-        overlay_png(tmp / "blank.png", lambda d, img: None, box=CAP_BAND)
+        overlay_png(tmp / "blank.png", lambda d, img: None, box=CAP_BOX[0])
         lines, t = [], 0.0
         for p, a, z in caps:
             if a - t > 0.01:
@@ -696,7 +744,7 @@ def build_clip(root, clip, tmp):
     j = len(ovs) + first
     if cap_track:
         inputs += ["-f", "concat", "-safe", "0", "-i", cap_track]
-        fc += f"[{j}:v]format=rgba[capv];[{last}][capv]overlay={CAP_BAND[0]}:{CAP_BAND[1]}:eof_action=pass[ocap];"
+        fc += f"[{j}:v]format=rgba[capv];[{last}][capv]overlay={CAP_BOX[0][0]}:{CAP_BOX[0][1]}:eof_action=pass[ocap];"
         last = "ocap"
         j += 1
     # sound effects on the cuts
@@ -772,6 +820,14 @@ def build_clip(root, clip, tmp):
     except Exception:  # noqa: BLE001
         lay = {}
     lay[clip["id"]] = [{"card": Path(k).stem, "box": v} for k, v in BOXES.items() if str(tmp) in k]
+    if clip.get("layout") == "stack" and clip.get("cam"):   # where the face and the action are: text must stay out
+        sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
+        g = stack_strip or stack_geometry(sw0, sh0, clip["cam"])
+        lay[clip["id"]] += [{"card": "face", "protected": "face",
+                             "box": [(W - g["cam_w"]) // 2, g["top"], (W + g["cam_w"]) // 2, g["seam"]]},
+                            {"card": "game", "protected": "action",
+                             "box": [0, g["game_y"] if "game_y" in g else g["seam"], W,
+                                     (g["game_y"] if "game_y" in g else g["seam"]) + g["game_h"]]}]
     layout.write_text(json.dumps(lay, indent=1), encoding="utf-8")
 
 
