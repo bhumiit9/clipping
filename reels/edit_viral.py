@@ -34,6 +34,7 @@ edit.json:
       "focus": [0.5, 0.5],      # where to centre the crop (0-1 of the frame width/height)
       "layout": "wide",         # override per beat
       "flash": true,            # white flash on the cut into this beat
+      "seamless": true,         # no audio fade at this cut (beats cut from one continuous take of music)
       "sfx": "none",            # impact | riser | pop | none (default), on the cut into this beat. No whoosh:
                                 # the user rejected it (21 Nov 2026); an old "whoosh" in edit.json plays nothing
       "label": "GOOD",          # big label for the whole beat (optional), "label_color": "#5AE6FF"
@@ -513,7 +514,9 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
         vf = vf[:-3] + f",eq=brightness={0.06 * b}:gamma={1 + 0.25 * b}:saturation=1.1[v]"
     out = tmp / f"beat_{idx:02d}.mp4"
     mute = ",volume=0" if beat.get("mute") else ""    # "mute": true = silent beat (e.g. a hold under the end card)
-    audio = (["-map", "0:a", "-af", f"atempo={speed},afade=t=in:d=0.03,afade=t=out:st={max(0, dur - 0.05)}:d=0.05{mute}"]
+    # "seamless": true = beats cut out of one continuous take of music: no fade at the cut, so the song doesn't dip
+    fades = "" if beat.get("seamless") else f",afade=t=in:d=0.03,afade=t=out:st={max(0, dur - 0.05)}:d=0.05"
+    audio = (["-map", "0:a", "-af", f"atempo={speed}{fades}{mute}"]
              if has_audio(src) else ["-f", "lavfi", "-t", dur, "-i", "anullsrc=r=44100:cl=stereo", "-map", "1:a"])
     g = gpu()
     # lossless beat files: the only lossy encode is the final pass. On an NVIDIA GPU the lossless encode runs there.

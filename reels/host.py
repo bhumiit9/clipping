@@ -23,7 +23,9 @@ The host follows the page: hosts\<rules.json channel>\host.json. edit_viral.py t
   - puts the character (150 px) and its speech bubble in the corner and spot inside the apps' safe zones that
     cover none of the facecam, the in-game cam, the middle of the action or the hook (or the least of them, with
     a warning); the bubble never sits on the caption row, and the captions narrow when the character is beside it;
-  - shows the setup line in a speech bubble for the first ~3 s and the page's sign-off for the last ~2 s,
+  - shows the setup line in a speech bubble for the first ~3 s and the page's sign-off for the last ~2 s
+    (no sign-off when rules.json has "host_signoff": false or the clip's line has "signoff": "", for briefs
+    that limit on-screen text to their own lines),
     with the mouth moving while the host "talks";
   - mixes the voice files in (game sound ducked under them) only on ORGANIC posts that set "host_voice": true
     and don't set "ai_voice_banned": campaign posts never get an added voice (CLAUDE.md), so on campaigns the
@@ -270,7 +272,8 @@ def setup(root: Path) -> dict | None:
                  "rewrite the drafts, then render")
     if rules.get("host_note"):
         print(f"host on. Campaign note: {rules['host_note']}")
-    return {"cfg": cfg, "folder": folder, "lines": lines, "voice": voice_allowed(root, rules), "root": root}
+    return {"cfg": cfg, "folder": folder, "lines": lines, "voice": voice_allowed(root, rules), "root": root,
+            "signoff": rules.get("host_signoff", True)}   # false: a brief limits on-screen text to its own lines
 
 
 # ---------- placement and overlays (called by edit_viral.py) ----------
@@ -406,8 +409,10 @@ def overlays(h: dict, clip_id: str, tmp: Path, protected: dict, total: float, ct
     out_start = max(t_in + 0.5, out_end - t_out)
     bi, bs = tmp / "host_intro.png", tmp / "host_signoff.png"
     si = bubble_png(bi, line["intro"], cfg.get("name", "host"), cfg.get("accent", "#FFD60A"))
-    ss = bubble_png(bs, line.get("signoff") or cfg.get("signoff", "Follow for more"), cfg.get("name", "host"),
-                    cfg.get("accent", "#FFD60A"))
+    sign = h.get("signoff", True) and line.get("signoff", cfg.get("signoff", "Follow for more"))
+    ss = bubble_png(bs, sign, cfg.get("name", "host"), cfg.get("accent", "#FFD60A")) if sign else (0, 0)
+    if not sign:                                         # no sign-off: the host only opens the clip
+        ds, out_start, out_end = None, total + 1, total + 1
     spot = place(protected, max(si[0], ss[0]), max(si[1], ss[1]))     # one spot that fits both bubbles
     x, y, corner = spot["x"], spot["y"], spot["corner"]
     pi, ps = (spot["bx"], spot["by"]), (spot["bx"], spot["by"])
@@ -417,8 +422,7 @@ def overlays(h: dict, clip_id: str, tmp: Path, protected: dict, total: float, ct
     talking = f"(between(t,0,{t_in:.3f})+between(t,{out_start:.3f},{out_end:.3f}))"
     ovs = [(idle, 0.0, total + 1, f"not({talking}*{mouth})", (x, y)),
            (talk, 0.0, total + 1, f"{talking}*{mouth}", (x, y)),
-           (bi, 0.0, t_in, None, pi),
-           (bs, out_start, out_end, None, ps)]
+           (bi, 0.0, t_in, None, pi)] + ([(bs, out_start, out_end, None, ps)] if sign else [])
     audio = [(wi, 0.0)] if di else []
     audio += [(ws, out_start)] if ds else []
     duck = ([(0.0, t_in)] if di else []) + ([(out_start, out_start + ds)] if ds else [])
