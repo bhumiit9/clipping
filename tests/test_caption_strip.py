@@ -66,6 +66,16 @@ class Strip(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_finish_fails_text_on_the_host(self):
+        char = {"card": "host_idle", "box": [64, 1364, 180, 1480]}
+        line = {"card": "host_intro", "box": [220, 1401, 891, 1450]}
+        beside = {"card": "hook", "box": [220, 1383, 860, 1464]}
+        on_it = {"card": "hook", "box": [150, 1383, 860, 1464]}
+        fail, _ = finish.check_layout([char, line, beside], ["instagram"])
+        self.assertEqual(fail, [])
+        fail, _ = finish.check_layout([char, on_it], ["instagram"])
+        self.assertTrue(any("overlaps the page host" in f for f in fail), fail)
+
     def test_finish_fails_text_on_face_or_game(self):
         face = {"card": "face", "protected": "face", "box": [61, 200, 1019, 760]}
         game = {"card": "game", "protected": "action", "box": [0, 892, 1080, 1500]}

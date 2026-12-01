@@ -390,11 +390,12 @@ def duration(p: Path) -> float | None:
 
 def strip_space(default: int) -> list:
     """[width, centre x] of the strip's text area when the host sits at the strip's left end."""
-    a = SAFE_LEFT + STRIP_SIZE + GAP
+    a = SAFE_LEFT + STRIP_SIZE + STRIP_GAP
     return [min(default, SAFE_RIGHT - a), (a + SAFE_RIGHT) / 2]
 
 
 STRIP_SIZE = 116                  # the character's size inside the 132 px caption strip
+STRIP_GAP = 40                    # clear space between the character and any text in the strip (never touching)
 
 
 def strip_line_png(path: Path, text: str, accent: str, box: tuple) -> tuple[int, int]:
@@ -402,7 +403,7 @@ def strip_line_png(path: Path, text: str, accent: str, box: tuple) -> tuple[int,
     one line at up to 42 px, else two lines. Returns the card's top-left corner (the card is the text area)."""
     fpath = find_font("black")
     w_area = strip_space(10 ** 6)[0]
-    x0 = SAFE_LEFT + STRIP_SIZE + GAP
+    x0 = SAFE_LEFT + STRIP_SIZE + STRIP_GAP
     probe = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
 
     def fnt(sz):

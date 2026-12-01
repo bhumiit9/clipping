@@ -127,6 +127,16 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
             if min(a[2], b[2]) - max(a[0], b[0]) > 2 and min(a[3], b[3]) - max(a[1], b[1]) > 2:
                 fail.add(f"{name} covers the {'facecam' if k['protected'] == 'face' else 'gameplay'} "
                          f"(y {max(a[1], b[1])}-{min(a[3], b[3])}): text belongs in the caption strip")
+    # the page host's character: no text card may touch it (the hook, captions and its own line sit beside it)
+    hosts = [c for c in cards if re.sub(r"_\d+(_\d+)?$", "", c["card"]) in ("host_idle", "host_talk")]
+    for c in cards:
+        name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
+        if c.get("protected") or name in ("strip", "blank", "cta", "host_idle", "host_talk"):
+            continue
+        for h in hosts:
+            a, b = c["box"], h["box"]
+            if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
+                fail.add(f"{name} overlaps the page host (x {max(a[0], b[0])}-{min(a[2], b[2])}): keep text beside it")
     for c in cards:
         if c.get("protected"):
             continue
