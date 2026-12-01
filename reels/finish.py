@@ -117,7 +117,7 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
         if c.get("protected"):
             continue
         name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
-        if name in ("strip", "blank", "cta"):
+        if name in ("strip", "blank", "cta", "cutin"):
             continue
         host_card = name.startswith("host_")
         for k in keep:
@@ -130,7 +130,7 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
     # two text cards on screen at the same time in the same place (e.g. the hook still fading while the host's
     # line comes in): only one line of text is ever visible in one spot
     texts = [c for c in cards if c.get("t") and not c.get("protected")
-             and re.sub(r"_\d+(_\d+)?$", "", c["card"]) not in ("strip", "blank", "cta", "host_idle", "host_talk")]
+             and re.sub(r"_\d+(_\d+)?$", "", c["card"]) not in ("strip", "blank", "cta", "host_idle", "host_talk", "cutin")]
     for i, c in enumerate(texts):
         for d in texts[i + 1:]:
             a, b = c["box"], d["box"]
@@ -142,7 +142,7 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
     hosts = [c for c in cards if re.sub(r"_\d+(_\d+)?$", "", c["card"]) in ("host_idle", "host_talk")]
     for c in cards:
         name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
-        if c.get("protected") or name in ("strip", "blank", "cta", "host_idle", "host_talk"):
+        if c.get("protected") or name in ("strip", "blank", "cta", "host_idle", "host_talk", "cutin"):
             continue
         for h in hosts:
             a, b = c["box"], h["box"]
@@ -153,7 +153,7 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
             continue
         x0, y0, x1, y1 = c["box"]
         name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
-        panel = name in ("cta", "blank", "strip")              # full-width cards: the box is the card, not its words
+        panel = name in ("cta", "blank", "strip", "cutin")              # full-width cards: the box is the card, not its words
         if y1 > SAFE_BOTTOM and not panel:
             fail.add(f"{name} text reaches y={y1}: the apps' caption block covers everything below {SAFE_BOTTOM}")
         if x1 > SAFE_RIGHT and y1 > COLUMN_FROM and not panel:

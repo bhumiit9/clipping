@@ -58,7 +58,7 @@ def check(root: Path, clip: Path, cards: list[dict]) -> list[str]:
     notes = []
     for c in cards:
         name = re.sub(r"_\d+(_\d+)?$", "", c["card"])
-        if c.get("protected") or name in ("strip", "blank", "cta"):
+        if c.get("protected") or name in ("strip", "blank", "cta", "cutin"):
             continue
         for k in keep:
             if name.startswith("host_") and k["protected"] != "face":

@@ -637,6 +637,23 @@ def host_protected(clip, frame, srcdir, beats, tmp):
     return {"hard": hard, "soft": soft}
 
 
+def host_cutin_card(path, h):
+    """A full-frame card of the page's host: its accent glow on a dark ground, the character large in the middle, no
+    words (a brief that limits on-screen text to its own lines stays within them)."""
+    cfg, folder = h["cfg"], h["folder"]
+    body = cfg.get("body", "#FF3D7F").lstrip("#")
+    rgb = tuple(int(body[i:i + 2], 16) for i in (0, 2, 4))
+    img = Image.new("RGBA", (W, H), (14, 8, 12, 255))
+    glow = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(glow).ellipse([W // 2 - 520, H // 2 - 620, W // 2 + 520, H // 2 + 420], fill=110)
+    from PIL import ImageFilter
+    glow = glow.filter(ImageFilter.GaussianBlur(160))
+    img = Image.composite(Image.new("RGBA", (W, H), rgb + (255,)), img, glow)
+    ch = Image.open(folder / cfg.get("idle", "idle.png")).convert("RGBA").resize((640, 640), Image.LANCZOS)
+    img.alpha_composite(ch, ((W - 640) // 2, (H - 640) // 2 - 100))
+    img.convert("RGB").convert("RGBA").save(path)
+
+
 def one_take(clip, beats, root):
     """Every clip is ONE unbroken stretch of the source by default: no cuts, no joins, no stitched shots, no pauses
     taken out (the user's call, 1 Dec 2026). Returns the single beat that covers the whole stretch, or None when the
@@ -860,6 +877,16 @@ def build_clip(root, clip, tmp):
             iw, ih = Image.open(p).size
             BOXES[str(p)] = [px, py, px + iw, py + ih]
             ovs.append((p, a, z, en))
+    # "cutins": [[t0, t1], ...]: the picture cuts to a full-frame card of the page's host (our own character, no
+    # text) for a moment while the live sound keeps running underneath; only when the user asks for it (it breaks
+    # the one-unbroken-picture default on purpose)
+    if clip.get("cutins") and HOST.get(str(root)):
+        card = tmp / "cutin.png"
+        host_cutin_card(card, HOST[str(root)])
+        OFFS[str(card)] = (0, 0)
+        for a, z in clip["cutins"]:
+            ovs.append((card, float(a), float(z)))
+        print(f"   {len(clip['cutins'])} host cut-ins: " + ", ".join(f"{float(a):.1f}-{float(z):.1f} s" for a, z in clip["cutins"]))
 
     inputs = ["-i", joined]
     fc, last, first = "", "0:v", 1
