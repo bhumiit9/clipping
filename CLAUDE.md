@@ -79,15 +79,20 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   y=1497 (`edit_viral.py` does this; `finish.py` checks every card). Don't override it with wider or lower text.
 - **Captions never cover the creator's face or the gameplay** (the user's call, 1 Dec 2026): by default they sit in
   their own solid strip, small (about 46 px), one line of 2-4 words with an outline. On stack clips the strip is
-  between the facecam and the game (the facecam panel shrinks to make room); on full and wide layouts a bar along
+  between the facecam and the game (the facecam panel shrinks to make room) and holds ONLY the creator's own spoken
+  words; the hook, and short reaction lines (edit.json "reactions": 2-3 words, facts from the clip, no swear words)
+  where he only screams or reacts with no words, sit in their own dark band above the facecam, just under the apps'
+  top bar (the default since L1 was approved, 1 Dec 2026; "hook_place": "strip" puts the hook back); on full and wide layouts a bar along
   the bottom above the apps' caption block, with the picture ending right above it. The hook sits in the strip for
   its first seconds (at most four words, unless the brief sets the text) and the page host sits in the strip too:
   small, at its left end, its line right after the hook. `finish.py` fails any text on the facecam panel, the game
   frame or the picture; no violent, explicit or sexual word is ever shown on screen (`edit_viral.py` drops that
   caption phrase). **Speech subtitles are the default on talking clips on all three pages** (the user's call, 1 Dec
   2026): what the creator says, 2-3 words at a time, timed to the voice, in the strip after the hook
-  (`reels\subtitles.py <campaign>`). Only the creator's own words: never the game's dialogue, and never song lyrics
-  (music playing or sung along to); when unsure whose voice it is, leave the line out. If there is no clear space, use fewer captions rather than covering the
+  (`reels\subtitles.py <campaign>`, then `--deep`: three models, with and without the voice filter, short windows
+  around loud moments; every word he actually says, short shouts like "WHAT?!" included, goes in). Only the
+  creator's own words: never the game's dialogue, and never song lyrics (music playing or sung along to); pure
+  screams and swear words stay off; when unsure whose voice it is, leave the line out. If there is no clear space, use fewer captions rather than covering the
   picture. Desk-frame clips keep their captions below the monitor; `"caption_style": "big"` brings back the old
   big cards only when a campaign asks.
 - Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and

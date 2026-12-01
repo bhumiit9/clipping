@@ -1,6 +1,6 @@
 r"""Speech subtitles for talking clips: what the creator says, a few words at a time, timed to the voice.
 
-usage: subtitles.py <campaign> [clip ids] [--model medium.en] [--list] [--min-prob 0.5]
+usage: subtitles.py <campaign> [clip ids] [--model medium.en] [--list] [--deep] [--min-prob 0.5]
 
 The default for every talking clip on all three pages (the user's call, 1 Dec 2026). For each clip in edit.json
 (one unbroken stretch, see edit_viral.py) it transcribes exactly that stretch again, with the audio filtered to
@@ -19,6 +19,12 @@ them in the caption strip 2-3 words at a time, each word lit as it's said. On to
   - explicit and violent words never reach the screen (edit_viral.py drops them too);
   - the hook keeps the strip for its first seconds (hook_until), the captions follow.
 --list only transcribes and prints (no edit.json change).
+--deep listens again the way the user asked for L1 (1 Dec 2026): three models (small.en, medium.en, base), with and
+without the voice filter, the whole stretch plus short windows around loud moments that have no subtitle yet;
+prints the words most runs agree on. Add the creator's own ones (short shouts like "WHAT?!" count; pure screams,
+game dialogue and lyrics don't) as "add": [[t0, t1, "WHAT?!"], ...] in plan\subtitles.json.
+Stretches where he only screams or reacts with no words get short reaction lines in the hook band above the facecam
+(edit.json "reactions", 2-3 words, facts from the clip): the strip holds only his own words.
 """
 from __future__ import annotations
 
@@ -51,6 +57,66 @@ def transcribe(src: Path, a: float, b: float, model) -> list[dict]:
             out.append({"n": len(out) + 1, "start": round(s.start + a, 2), "end": round(s.end + a, 2),
                         "text": s.text.strip(), "words": words})
     return out
+
+
+def loud_spots(src: Path, s0: float, e0: float, words: list) -> list[tuple[float, float]]:
+    """Loud moments (a shout, a scream, a laugh) with no subtitle word near them: windows to listen to again."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{s0:.3f}", "-t", f"{e0 - s0:.3f}", "-i", str(src), "-vn", "-ac",
+                          "1", "-ar", "16000", "-f", "s16le", "-"], capture_output=True).stdout
+    x = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
+    st = 4000
+    db = np.array([20 * np.log10(np.sqrt(np.mean(x[i:i + st] ** 2)) + 1e-9) for i in range(0, max(0, len(x) - st), st)])
+    if not len(db):
+        return []
+    loud = db > max(np.median(db) + 8, -22)
+    out = []
+    for k in np.flatnonzero(loud):
+        t = s0 + k * 0.25
+        if any(abs(w[0] - t) < 1.0 for w in words):
+            continue
+        a, b = max(s0, t - 2.0), min(e0, t + 2.5)
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], b)
+        else:
+            out.append((a, b))
+    return out
+
+
+def deep_listen(src: Path, s0: float, e0: float, kept: list, names=("small.en", "medium.en", "base")) -> list[dict]:
+    """Re-listen the way the user asked for L1: several models, with and without the voice filter, the whole
+    stretch and short windows around loud moments. Returns words most runs agree on that the subtitles don't
+    have yet: [{"start", "end", "word", "runs", "of"}]."""
+    from faster_whisper import WhisperModel
+    spots = loud_spots(src, s0, e0, kept)
+    runs = []
+    for name in names:
+        m = WhisperModel(name, device="cpu", compute_type="int8")
+        for a, b in [(s0, e0)] + spots:
+            for filt in (False, True):
+                raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(src), "-vn",
+                                      "-ac", "1", "-ar", "16000", *(["-af", VOICE_BAND] if filt else []), "-f", "s16le",
+                                      "-"], capture_output=True).stdout
+                audio = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
+                segs, _ = m.transcribe(audio, word_timestamps=True, vad_filter=False, beam_size=5,
+                                       condition_on_previous_text=False, no_speech_threshold=0.9)
+                runs.append([(w.start + a, w.end + a, w.word.strip()) for sg in segs for w in (sg.words or [])
+                             if w.word.strip()])
+    norm = lambda w: re.sub(r"[^a-z0-9%]", "", w.lower().replace("percent", "%"))  # noqa: E731
+    found = []
+    for r, ws in enumerate(runs):
+        for t0, t1, w in ws:
+            n = norm(w)
+            if not n or any(abs(k[0] - t0) < 0.5 for k in kept):
+                continue
+            c = next((c for c in found if c["n"] == n and abs(c["start"] - t0) < 1.2), None)
+            if c is None:
+                found.append({"n": n, "start": t0, "end": t1, "word": w, "runs": {r}})
+            else:
+                c["runs"].add(r)
+    need = max(3, int(0.35 * len(runs)))
+    out = [{"start": round(c["start"], 2), "end": round(c["end"], 2), "word": c["word"], "runs": len(c["runs"]),
+            "of": len(runs)} for c in found if len(c["runs"]) >= need]
+    return sorted(out, key=lambda c: c["start"])
 
 
 def main() -> None:
@@ -93,6 +159,15 @@ def main() -> None:
             low = min((w[3] for w in ln["words"]), default=0)
             print(f"  {ln['n']:>2} [{ln['start']:7.2f}-{ln['end']:7.2f}] p>={low:.2f}"
                   + (f"  DROP ({drop[ln['n']]})" if ln["n"] in drop else "") + f"  {ln['text']}")
+        if "--deep" in a:
+            kept = [w for ln in lines for w in ln["words"]]
+            extra = deep_listen(root / "source" / f"{src}.mp4", s0, e0, kept)
+            (outd / f"{c['id']}_deep.json").write_text(json.dumps(extra, indent=1, ensure_ascii=False), encoding="utf-8")
+            print("   heard again (words most runs agree on, not in the lines above):")
+            for x in extra:
+                print(f"     {x['start']:7.2f}-{x['end']:7.2f}  {x['word']}  ({x['runs']}/{x['of']} runs)")
+            print("   add his own words to plan\\subtitles.json \"add\": [[t0, t1, \"WHAT?!\"], ...] (not game "
+                  "dialogue, not lyrics)")
         if listing:
             continue
         if c["id"] not in plan:
@@ -103,8 +178,11 @@ def main() -> None:
         def fix(word):
             core = re.sub(r"[^\w']", "", word)
             return word.replace(core, fixes[core]) if core in fixes else word
+        mp = float(plan.get(c["id"], {}).get("min_prob", min_p))   # lower it where --deep confirmed the quiet words
         words = [[w[0], w[1], fix(w[2])] for ln in lines if ln["n"] not in drop for w in ln["words"]
-                 if w[3] >= min_p and s0 <= w[0] < e0]
+                 if w[3] >= mp and s0 <= w[0] < e0]
+        # words heard again with --deep (several models agreeing) that the first pass missed: shouts like "WHAT?!"
+        words = sorted(words + [list(x) for x in plan.get(c["id"], {}).get("add") or []])
         # one take: one beat holds the whole stretch and its words (edit_viral.py renders it in one go)
         first = {k: v for k, v in bs[0].items() if k not in ("words", "text")}
         first["start"], first["end"], first["words"] = s0, e0, words

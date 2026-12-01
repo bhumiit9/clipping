@@ -685,7 +685,9 @@ def build_clip(root, clip, tmp):
     stack_strip = None
     if CAP_STYLE[0] == "strip" and clip.get("layout") == "stack" and clip.get("cam"):
         sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
-        band = HOOK_BAND if clip.get("hook_place") == "top" else 0
+        # default since 1 Dec 2026 (L1 approved): the hook and reaction lines in their own band above the facecam,
+        # the strip only for the creator's own words; "hook_place": "strip" puts the hook back in the strip
+        band = HOOK_BAND if clip.get("hook_place", "top") == "top" else 0
         stack_strip = stack_geometry(sw0, sh0, clip["cam"], STRIP_H, band)
         stack_strip["band"] = band
         for b in beats:
