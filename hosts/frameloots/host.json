@@ -7,5 +7,6 @@
  "signoff": "Follow @frameloots for more",
  "accent": "#FFD60A",
  "body": "#7B3FE4",
- "tts_cmd": null
+ "tts_cmd": null,
+ "style": "chest"
 }

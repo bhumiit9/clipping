@@ -1,0 +1,12 @@
+{
+ "channel": "loudclipps",
+ "name": "Echo",
+ "style": "mic",
+ "idle": "idle.png",
+ "talk": "talk.png",
+ "size": 150,
+ "signoff": "Follow @loudclipps for more",
+ "accent": "#FFC83D",
+ "body": "#FF3D7F",
+ "tts_cmd": null
+}

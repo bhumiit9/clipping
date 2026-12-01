@@ -59,6 +59,32 @@ class Placement(unittest.TestCase):
         self.assertEqual(host.caption_space(70, "top-left", 712, []), [712, host.W / 2])
 
 
+class PageHosts(unittest.TestCase):
+    def test_every_page_has_its_own_host(self):
+        want = {"frameloots": ("Loot", "chest"), "loudclipps": ("Echo", "mic"), "clipscartell": ("Cammy", "cam")}
+        seen = set()
+        for ch, (name, style) in want.items():
+            cfg = json.loads((REPO / "hosts" / ch / "host.json").read_text())
+            self.assertEqual((cfg["name"], cfg.get("style", "chest")), (name, style))
+            self.assertEqual(cfg["signoff"], f"Follow @{ch} for more")
+            for pose in ("idle", "talk"):
+                from PIL import Image
+                im = Image.open(REPO / "hosts" / ch / cfg[pose])
+                self.assertEqual((im.size, im.mode), ((600, 600), "RGBA"))
+            seen.add((cfg["accent"], cfg["body"]))
+        self.assertEqual(len(seen), 3)                                  # each page has its own colours
+
+    def test_styles_draw(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            for style in host.STYLES:
+                host.draw_character(tmp / f"{style}.png", style=style)
+                host.draw_character(tmp / f"{style}_t.png", style=style, talking=True)
+                self.assertTrue((tmp / f"{style}.png").exists())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class Lines(unittest.TestCase):
     def test_drafts(self):
         self.assertEqual(host.draft_line("Okay chat, watch this jump. I have one health left."),

@@ -1,0 +1,12 @@
+{
+ "channel": "clipscartell",
+ "name": "Cammy",
+ "style": "cam",
+ "idle": "idle.png",
+ "talk": "talk.png",
+ "size": 150,
+ "signoff": "Follow @clipscartell for more",
+ "accent": "#B6FF3B",
+ "body": "#1FB5A8",
+ "tts_cmd": null
+}

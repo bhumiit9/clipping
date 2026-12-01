@@ -1,8 +1,11 @@
 r"""The page's own host: a small branded character in a corner that opens each clip with a one-line setup and
 closes it with the same sign-off, so a clip carries original commentary and the page's branding. Off by default.
 
-usage: host.py make <channel> [--name Loot]          draw the character into hosts\<channel>\ (idle.png, talk.png,
-                                                      host.json); our own drawing, never a streamer's face or voice
+usage: host.py make <channel> [--name Loot] [--style chest|mic|cam] [--accent #hex] [--body #hex] [--signoff "..."]
+                                                      draw the character into hosts\<channel>\ (idle.png, talk.png,
+                                                      host.json); our own drawing, never a streamer's face or voice.
+                                                      The pages' hosts: Loot (chest, @frameloots), Echo (mic,
+                                                      @loudclipps), Cammy (cam, @clipscartell)
        host.py lines <campaign> [--force]            draft each clip's setup line from its own words into
                                                       plan\host_lines.json (edit it: facts only, one line)
        host.py voice <campaign> [--tts "cmd {text} {out}"]   optional voice files host_audio\<clip>_intro.wav and
@@ -63,45 +66,91 @@ def rgb(h: str) -> tuple:
 
 # ---------- the character ----------
 
-def draw_character(out: Path, accent="#FFD60A", body="#7B3FE4", talking=False) -> None:
-    """A loot chest with eyes: drawn here, ours. 600 px, scaled down when used."""
+def _sparkles(d, a, spots):
+    for x, y, r in spots:
+        d.polygon([(x, y - r * 2), (x + r // 2, y - r // 2), (x + r * 2, y), (x + r // 2, y + r // 2),
+                   (x, y + r * 2), (x - r // 2, y + r // 2), (x - r * 2, y), (x - r // 2, y - r // 2)], fill=a)
+
+
+def _face(d, a, eyes: tuple, eye_y: int, mouth_y: int, talking: bool, r: int = 48) -> None:
+    for cx in eyes:
+        d.ellipse([cx - r, eye_y - r, cx + r, eye_y + r], fill=(255, 255, 255))
+        d.ellipse([cx - 22, eye_y - 18, cx + 18, eye_y + 26], fill=(20, 20, 32))
+        d.ellipse([cx - 12, eye_y - 12, cx + 2, eye_y + 2], fill=(255, 255, 255))
+    mx = sum(eyes) // len(eyes)
+    if talking:
+        d.ellipse([mx - 38, mouth_y - 22, mx + 38, mouth_y + 32], fill=(70, 10, 30), outline=a, width=6)
+    else:
+        d.arc([mx - 45, mouth_y - 35, mx + 45, mouth_y + 25], 20, 160, fill=a, width=10)
+
+
+def _chest(d, a, b, dark, talking):
+    """Loot (@frameloots, gaming): a loot chest."""
+    d.rounded_rectangle([120, 270, 480, 470], radius=36, fill=b, outline=dark, width=10)    # chest body
+    d.pieslice([120, 150, 480, 390], 180, 360, fill=dark)                                  # lid
+    d.rectangle([120, 262, 480, 290], fill=a)                                               # gold trim
+    for x in (200, 400):
+        d.rectangle([x - 14, 160, x + 14, 470], fill=a)                                     # straps
+    _face(d, a, (235, 365), 348, 415, talking)
+    _sparkles(d, a, ((470, 170, 18), (130, 200, 12), (500, 420, 10)))
+
+
+def _mic(d, a, b, dark, talking):
+    """Echo (@loudclipps, entertainment): a retro stage microphone under spotlight stars."""
+    d.rounded_rectangle([272, 400, 328, 530], radius=20, fill=dark)                        # handle
+    d.rectangle([232, 505, 368, 530], fill=a)                                               # stand foot
+    d.ellipse([140, 90, 460, 420], fill=b, outline=dark, width=10)                          # grille head
+    for k in range(5):                                                                     # grille lines
+        y = 135 + 55 * k
+        d.line([(178, y), (422, y)], fill=dark, width=6)
+    d.rectangle([158, 196, 442, 222], fill=a)                                               # gold band
+    _face(d, a, (235, 365), 292, 370, talking, r=44)
+    _sparkles(d, a, ((90, 150, 16), (510, 130, 20), (480, 420, 12), (110, 400, 10)))
+
+
+def _cam(d, a, b, dark, talking):
+    """Cammy (@clipscartell, creators and streamers): a webcam with a live light."""
+    d.rounded_rectangle([250, 440, 350, 470], radius=10, fill=dark)                        # clip foot
+    d.rectangle([288, 400, 312, 445], fill=dark)                                            # neck
+    d.rounded_rectangle([110, 150, 490, 420], radius=70, fill=b, outline=dark, width=10)   # body
+    d.ellipse([400, 170, 440, 210], fill=(255, 60, 90), outline=(255, 255, 255), width=4)  # live light
+    _face(d, a, (230, 370), 275, 362, talking, r=56)
+    for cx in (230, 370):                                                                   # lens rings
+        d.ellipse([cx - 62, 275 - 62, cx + 62, 275 + 62], outline=a, width=8)
+    _sparkles(d, a, ((90, 120, 14), (515, 470, 16)))
+
+
+STYLES = {"chest": _chest, "mic": _mic, "cam": _cam}
+
+
+def draw_character(out: Path, accent="#FFD60A", body="#7B3FE4", talking=False, style="chest") -> None:
+    """The page's host, drawn here (ours, no outside art or AI service). 600 px, scaled down when used."""
     S = 600
     im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     a, b = rgb(accent), rgb(body)
     dark = tuple(max(0, c - 70) for c in b)
     d.ellipse([10, 10, S - 10, S - 10], fill=(20, 20, 32, 255), outline=a, width=22)        # badge
-    d.rounded_rectangle([120, 270, 480, 470], radius=36, fill=b, outline=dark, width=10)    # chest body
-    d.pieslice([120, 150, 480, 390], 180, 360, fill=dark)                                  # lid
-    d.rectangle([120, 262, 480, 290], fill=a)                                               # gold trim
-    for x in (200, 400):
-        d.rectangle([x - 14, 160, x + 14, 470], fill=a)                                     # straps
-    for cx in (235, 365):                                                                   # eyes
-        d.ellipse([cx - 48, 300, cx + 48, 396], fill=(255, 255, 255))
-        d.ellipse([cx - 22, 330, cx + 18, 374], fill=(20, 20, 32))
-        d.ellipse([cx - 12, 336, cx + 2, 350], fill=(255, 255, 255))
-    if talking:
-        d.ellipse([262, 405, 338, 458], fill=(70, 10, 30), outline=a, width=6)
-    else:
-        d.arc([255, 380, 345, 440], 20, 160, fill=a, width=10)
-    for x, y, r in ((470, 170, 18), (130, 200, 12), (500, 420, 10)):                       # sparkles
-        d.polygon([(x, y - r * 2), (x + r // 2, y - r // 2), (x + r * 2, y), (x + r // 2, y + r // 2),
-                   (x, y + r * 2), (x - r // 2, y + r // 2), (x - r * 2, y), (x - r // 2, y - r // 2)], fill=a)
+    STYLES[style](d, a, b, dark, talking)
     im.save(out)
 
 
-def cmd_make(channel: str, name: str) -> None:
+def cmd_make(channel: str, name: str, opts: dict) -> None:
     folder = HOSTS / channel
     folder.mkdir(parents=True, exist_ok=True)
-    cfg = load(folder / "host.json", {})
-    cfg = {"channel": channel, "name": name or cfg.get("name") or channel.title(), "idle": "idle.png",
-           "talk": "talk.png", "size": SIZE, "signoff": cfg.get("signoff", f"Follow @{channel} for more"),
-           "accent": cfg.get("accent", "#FFD60A"), "body": cfg.get("body", "#7B3FE4"),
-           "tts_cmd": cfg.get("tts_cmd"), **{k: v for k, v in cfg.items() if k not in ("channel", "name")}}
-    draw_character(folder / "idle.png", cfg["accent"], cfg["body"])
-    draw_character(folder / "talk.png", cfg["accent"], cfg["body"], talking=True)
+    old = load(folder / "host.json", {})
+    style = opts.get("--style") or old.get("style", "chest")
+    if style not in STYLES:
+        sys.exit(f"--style must be one of {', '.join(STYLES)}")
+    cfg = {**old, "channel": channel, "name": name or old.get("name") or channel.title(), "style": style,
+           "idle": "idle.png", "talk": "talk.png", "size": SIZE,
+           "signoff": opts.get("--signoff") or old.get("signoff", f"Follow @{channel} for more"),
+           "accent": opts.get("--accent") or old.get("accent", "#FFD60A"),
+           "body": opts.get("--body") or old.get("body", "#7B3FE4"), "tts_cmd": old.get("tts_cmd")}
+    draw_character(folder / "idle.png", cfg["accent"], cfg["body"], style=style)
+    draw_character(folder / "talk.png", cfg["accent"], cfg["body"], talking=True, style=style)
     (folder / "host.json").write_text(json.dumps(cfg, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(f"host {cfg['name']} for @{channel}: {folder}")
+    print(f"host {cfg['name']} ({style}) for @{channel}: {folder}")
 
 
 # ---------- the lines ----------
@@ -377,7 +426,8 @@ def cmd_status(root: Path) -> None:
 def main() -> None:
     a = sys.argv[1:]
     if len(a) >= 2 and a[0] == "make":
-        cmd_make(a[1], a[a.index("--name") + 1] if "--name" in a else "")
+        cmd_make(a[1], a[a.index("--name") + 1] if "--name" in a else "",
+                 {k: a[a.index(k) + 1] for k in ("--style", "--accent", "--body", "--signoff") if k in a})
     elif len(a) >= 2 and a[0] == "lines":
         cmd_lines(campaign.resolve(a[1]), "--force" in a)
     elif len(a) >= 2 and a[0] == "voice":

@@ -110,8 +110,11 @@ page's sign-off ("Follow @frameloots for more"). It adds original commentary and
 when Instagram treats plain clips as unoriginal.
 
 - Per page: `host.py make <channel> --name Loot` draws the character into `hosts\<channel>\` (`idle.png`,
-  `talk.png`, `host.json` with the name, sign-off, colours). Replace the two PNGs with your own art any time.
-  @frameloots has one (Loot, a loot chest).
+  `talk.png`, `host.json` with the name, style, sign-off, colours). Replace the two PNGs with your own art any
+  time. Each page has its own: **Loot** (@frameloots, gaming: a purple loot chest, gold), **Echo** (@loudclipps,
+  celebrities, football, music, movies: a pink stage microphone under gold stars) and **Cammy** (@clipscartell,
+  YouTubers and streamers: a teal webcam with a live light, lime). They are drawn by the script, ours, and
+  resemble no real creator, celebrity or brand logo.
 - Per campaign: `"host": true` in `rules.json` turns it on (the template has `false`), and `"host_note"` holds what
   the brief says about added edits, overlays, music or AI voices. Then `host.py lines <campaign>` drafts each
   clip's setup line into `plan\host_lines.json`; rewrite the drafts, and `edit_viral.py` does the rest.
