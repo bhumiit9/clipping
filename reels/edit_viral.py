@@ -795,12 +795,19 @@ def build_clip(root, clip, tmp):
             for p, a, z in timed_caption_pngs(tmp, i, b["words"], float(b["start"]), sp, max(0.1, end - b0)):
                 caps.append((p, b0 + a, b0 + z))
     # "reactions": [[t0, t1, "*NOOO* 😭"], ...] in clip seconds: short reaction lines (2-3 words, facts only) for
-    # stretches where the creator screams or goes quiet, so the strip is never empty between the hook and the speech
+    # stretches where the creator screams or goes quiet; in the hook band above the facecam when the clip has one
+    # ("hook_place": "top"), else in the strip
     for k, (a, z, txt) in enumerate(clip.get("reactions") or []):
         if any(explicit(w) or re.sub(r"[^a-z]", "", w.lower()) in VIOLENT_CAPTION for w in txt.replace("*", "").split()):
             print(f"   reaction \"{txt}\" left out: explicit or violent wording")
             continue
         p = tmp / f"react_{k}.png"
+        if stack_strip and stack_strip.get("band"):
+            # with the hook in its own band above the facecam, the reaction lines go there too: the strip keeps
+            # only the creator's own words and may stay empty while he only screams
+            overlay_png(p, lambda d, img, t=txt: strip_hook(d, 200 + (HOOK_BAND - STRIP_H) // 2, t.upper()))
+            ovs.append((p, float(a), float(z)))
+            continue
         overlay_png(p, lambda d, img, t=txt: caption_card(d, t.upper()), box=CAP_BOX[0])
         caps.append((p, float(a), float(z)))
     caps.sort(key=lambda c: c[1])
