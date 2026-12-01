@@ -26,6 +26,7 @@ clips_spec.json:
  "fixes": [["tech crunch", "TechCrunch "]],   # Whisper mishearings: same number of words each side
  "clips": [{"id": "01_why_raise_money", "hook": "Why are you *raising money?*", "tags": {...},
             "segments": [[2326, "I wanna hear", "scale much faster?"], ...]}]}   # near-seconds, first words, last words
+                                          # or [start s, end s]: every word between (hype_moments.py writes these)
 (An older spec that is just the list of clips also works; the other settings then use their defaults.)
 """
 from __future__ import annotations
@@ -92,6 +93,14 @@ def find(words, phrase, near, window=25.0):
     if best is None:
         sys.exit(f"phrase not found near {near}s: {phrase!r}")
     return best, best + len(toks) - 1
+
+
+def by_time(words, t0, t1):
+    """First and last word inside [t0, t1] seconds (a word half in counts)."""
+    idx = [i for i, w in enumerate(words) if w[1] > t0 + 0.02 and w[0] < t1 - 0.02]
+    if not idx:
+        sys.exit(f"no words between {t0}s and {t1}s")
+    return idx[0], idx[-1]
 
 
 def beats_for(words, i0, i1, zi, source, zooms, keep_pauses, keep_fillers, base):
@@ -190,9 +199,13 @@ def main():
         czooms = spec.get("zooms") or ZOOMS.get(clayout, ZOOMS["speaker"])
         cbase = dict(base, **({"focus": c["focus"]} if c.get("focus") else {}))
         beats, zi, saved = [], 0, 0.0
-        for near, first, last in c["segments"]:
-            a, _ = find(words, first, near)
-            _, b = find(words, last, words[a][0] + 12, window=60.0)
+        for seg in c["segments"]:
+            if len(seg) == 2:                              # [start s, end s]: the words between them
+                a, b = by_time(words, float(seg[0]), float(seg[1]))
+            else:
+                near, first, last = seg
+                a, _ = find(words, first, near)
+                _, b = find(words, last, words[a][0] + 12, window=60.0)
             if b < a:
                 sys.exit(f"{c['id']}: end before start for {first!r}")
             seg, s = beats_for(words, a, b, zi, source, czooms, c.get("keep_pauses", keep_p), keep_f, cbase)

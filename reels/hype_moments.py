@@ -15,6 +15,8 @@ usage: hype_moments.py <campaign> [options]
                          to check it by eye; none = no facecam.
   --floor 0.5            drop moments whose hype is under this share of the best one (0 = keep all)
   --keep-context         keep moments that need backstory (they stay flagged)
+  --no-cold-open         plain chronological clips: no 1-2 s payoff teaser at the start (then the payoff only
+                         lands at the end, and moments with no spoken reaction to open on are not dropped)
   --spec FILE            where to write the clips spec (default plan\clips_spec.json, or plan\clips_spec_hype.json
                          when clips_spec.json already exists; it is never overwritten)
 Works on any footage file: downloaded VODs, campaign footage folders, windows cut from a stream. If
@@ -27,10 +29,13 @@ cuts, word captions and the backstory check).
           is not hype). analysis\<source>\events.json from sound_events.py (laughter, screams, cheers) adds to it.
    chat   messages per second against the stream's own chat speed over the surrounding 5 minutes (4x = full
           score), moved back by --chat-lag.
-   hype = 0.55 audio + 0.45 chat when there is chat, else audio alone.
-2. Moments: each hype peak (at least 20 s apart) becomes the payoff of a 20-45 s window cut on whole sentences,
-   with the peak in the second half and the reaction allowed to finish. Every start and end sentence pair in range
-   is tried; the best one is kept.
+   words  hook words in the transcript: "no way", "oh my god", "let's go", "what the", "are you kidding", laughter
+          ("ha ha", "lol"), shouted ALL-CAPS words and exclamation marks. Cheap: no video is analysed at all.
+   hype = 0.45 audio + 0.35 chat + 0.20 words with a chat replay, else 0.70 audio + 0.30 words (renormalised).
+2. Candidates: the hype curve's peaks, at least 20 s apart (nearby spikes merge into one), each listing which
+   signals fired around it. Each becomes the payoff of a 20-45 s clip cut on whole sentences that ENDS RIGHT AFTER
+   THE REACTION: within a few seconds of the hype falling back under half its peak. Every start sentence in range
+   is tried; the best window is kept.
 3. No backstory needed: the transcript before and inside each window is read the way a stranger scrolling past
    would hear it. Points are lost for: opening on "he / that / and / because" or mid-sentence; starting on the
    answer to a question asked just before the cut; "like I said / remember when / told you / earlier / again / that
@@ -38,12 +43,17 @@ cuts, word captions and the backstory check).
    that was introduced before it; the big reaction landing in the first 3 s (its cause happened before the clip).
    Under 0.6 = needs context: dropped (or kept and flagged with --keep-context). Because start sentences are
    searched, a window that can take in its own setup does so and passes.
+   Payoff first: the clip opens on a 1-2 s cold open of the reaction itself (the words spoken at the peak, e.g.
+   "No way! I made it!"), then plays the build-up and ends right after the same reaction. So the payoff lands in
+   the first second or two, and the hook is in frame 1. A moment with no spoken reaction to open on, or whose
+   reaction line points back at earlier talk, is dropped (--no-cold-open turns this off).
 4. Picks the best --top moments, non-overlapping, and writes:
    analysis\hype_moments.json / .md   ranked moments: scores, reasons, the context check's notes
    analysis\<source>\hype_curve.json   the per-second audio, chat and hype curves
    plan\clips_spec*.json               for speech_edit.py: layout "stack" (facecam on top, the whole game frame
-                                       below) when a facecam is found, else "speaker"; one segment per clip on
-                                       its sentence boundaries; word captions come from speech_edit.py. Hooks are
+                                       below) when a facecam is found, else "speaker"; segments in seconds:
+                                       the cold open, then the clip on its sentence boundaries; word captions
+                                       come from speech_edit.py. Hooks are
                                        left blank ("hook_idea" holds the opening line): write them, facts only.
    Then: speech_edit.py <campaign> [--spec <file>] -> edit_viral.py -> predict.py -> finish.py, as for any clip.
    Captions and hooks stay in the safe zone through edit_viral.py and finish.py (CLAUDE.md).
@@ -78,6 +88,13 @@ PRONOUNS = {"he", "she", "they", "him", "her", "them", "his", "hers", "their", "
 PERSON_NOUNS = {"guy", "guys", "man", "woman", "dude", "girl", "boy", "kid", "friend", "bro", "brother", "sister",
                 "mom", "dad", "streamer", "player", "chat", "viewer", "boss", "enemy", "teammate", "opponent"}
 NOT_NAMES = {"I", "I'm", "I'll", "I've", "I'd", "OK", "Okay", "Oh", "God", "Chat", "Bro", "No", "Yes", "Yeah"}
+HOOK_PHRASES = re.compile(
+    r"^(no way|oh my god|oh my gosh|omg|let'?s go+|what the|holy|oh no|no no|are you kidding|you'?re kidding|"
+    r"i can'?t believe|unbelievable|insane|crazy|wait wait|bro what|yo+ what|wow|clutch|get out)\b", re.I)
+LAUGH = {"ha", "haha", "hahaha", "hahahaha", "lol", "lmao", "lmfao", "hehe"}
+W_AUDIO, W_CHAT, W_WORDS = 0.45, 0.35, 0.20      # how the three signals combine (renormalised without chat)
+TEASER = (1.0, 2.2)                               # the cold open: seconds of the reaction shown first
+TAIL = 3.0                                        # end at most this long after the reaction has died down
 
 
 # ---------- signals ----------
@@ -174,6 +191,70 @@ def chat_curve(times: list[float], offset: float, lag: float, n: int) -> np.ndar
         base = max(0.2, float(np.median(ref)))
         out[s] = min(1.0, max(0.0, (speed[s] / base - 1) / 3))
     return out
+
+
+def words_curve(words: list[tuple], n: int) -> np.ndarray:
+    """Per-second 0..1 from the transcript: hook phrases, laughter, shouted caps and exclamation marks."""
+    raw = np.zeros(n + 1)
+    toks = [(a, re.sub(r"[^\w' ]", "", w).lower(), w) for a, _, w in words]
+    for k, (t, low, orig) in enumerate(toks):
+        if not 0 <= t < n:
+            continue
+        s = int(t)
+        phrase = " ".join(x[1] for x in toks[k:k + 4])
+        if HOOK_PHRASES.match(phrase):
+            raw[s] += 0.6
+        if low in LAUGH:
+            raw[s] += 0.35
+        if "!" in orig:
+            raw[s] += 0.25
+        core = re.sub(r"[^A-Za-z]", "", orig)
+        if len(core) >= 3 and core.isupper():
+            raw[s] += 0.25
+    sm = np.array([raw[max(0, i - 1):i + 2].sum() for i in range(n)])     # a reaction spans a couple of seconds
+    return np.clip(sm, 0, 1)
+
+
+def signals_at(curves: dict, peak: int) -> list[str]:
+    """Which signals fired around a candidate (within 3 s of its peak)."""
+    return [k for k, c in curves.items() if c is not None and c[max(0, peak - 3):peak + 4].max(initial=0) >= 0.4]
+
+
+def reaction_end(hype: np.ndarray, peak: int) -> int:
+    """The second the reaction dies down: hype back under half its peak, at most 10 s after it."""
+    lvl = 0.5 * hype[peak]
+    k = peak
+    while k + 1 < len(hype) and k - peak < 10 and hype[k + 1] >= lvl:
+        k += 1
+    return k
+
+
+def teaser(words: list[tuple], peak: int, end: int) -> dict | None:
+    """The cold open: 1-2 s of the words spoken at the reaction (a hook word, a laugh, an exclamation), shown first
+    so the payoff lands in the first second or two. None when nothing was said there."""
+    cand = [k for k, (a, b, w) in enumerate(words) if peak - 1.5 <= a <= end + 0.5]
+    for k in cand:
+        w = words[k][2]
+        low = re.sub(r"[^\w' ]", "", w).lower()
+        phrase = " ".join(re.sub(r"[^\w' ]", "", x[2]).lower() for x in words[k:k + 4])
+        if not (HOOK_PHRASES.match(phrase) or low in LAUGH or "!" in w or (len(w) >= 3 and w.isupper())):
+            continue
+        while (k > 0 and not re.search(r"[.!?,]$", words[k - 1][2]) and words[k][0] - words[k - 1][1] <= 0.3
+               and words[k][1] - words[k - 1][0] <= TEASER[1] / 2):
+            k -= 1                                      # start on the phrase, not mid-phrase ("Pay up!", not "up!")
+        j = k
+        while (j + 1 < len(words) and words[j + 1][1] - words[k][0] <= TEASER[1]
+               and words[j + 1][0] - words[j][1] <= 0.45):
+            j += 1
+        for b in range(j, k, -1):                      # stop on a finished exclamation or sentence if one fits
+            if re.search(r"[.!?]$", words[b][2]) and words[b][1] - words[k][0] >= 0.6:
+                j = b
+                break
+        if words[j][1] - words[k][0] >= TEASER[0] * 0.6 and j > k:
+            text = " ".join(x[2] for x in words[k:j + 1])
+            return {"start": round(words[k][0], 2), "end": round(words[j][1], 2), "text": text,
+                    "length": round(words[j][1] - words[k][0] + 0.3, 2)}
+    return None
 
 
 # ---------- backstory ----------
@@ -279,21 +360,27 @@ def tight_len(sents: list[dict]) -> float:
             total += gap if gap <= se.PAUSE else se.KEEP_AFTER + se.KEEP_BEFORE
     return total + 0.3
 
-def windows(sents: list[dict], peak: int, n: int, lo: float, hi: float, hype: np.ndarray, sil: list):
-    """Every (start sentence, end sentence) pair whose window holds the peak in its second half and is lo-hi long."""
+def windows(sents: list[dict], peak: int, n: int, lo: float, hi: float, hype: np.ndarray, sil: list,
+            extra: float = 0.0):
+    """Every (start sentence, end sentence) pair that ends right after the reaction (no later than TAIL s after it
+    dies down) and plays lo-hi long including `extra` (the cold open)."""
+    rend = reaction_end(hype, peak)
     if not sents:
-        a = max(0, peak - int(0.7 * (lo + hi) / 2))
-        yield a, min(n, a + int((lo + hi) / 2)), [], []
+        a = max(0, rend + 2 - int((lo + hi) / 2))
+        yield a, min(n, rend + 2), [], []
         return
     starts = [i for i, s in enumerate(sents) if peak - 2 * hi <= s["start"] <= peak - 0.35 * lo]
+    e_min = max(peak + 0.5, rend - 0.5)                  # the reaction must have played out
+    first_end = next((x["end"] for x in sents if x["end"] >= e_min), e_min)
+    e_max = max(rend + TAIL, first_end)                  # no sentence ends in time: the first one after it
     for i in starts:
         for j in range(i, len(sents)):
             e = sents[j]["end"]
-            if e < peak + 1.5:
+            if e < e_min:
                 continue
-            if e > peak + 15 or e - sents[i]["start"] > 3 * hi:
+            if e > e_max or e - sents[i]["start"] > 3 * hi:
                 break
-            played = tight_len(sents[i:j + 1])           # pauses get cut, so judge the length the viewer sees
+            played = tight_len(sents[i:j + 1]) + extra   # pauses get cut, so judge the length the viewer sees
             if played > hi:
                 break
             if played < lo:
@@ -303,7 +390,7 @@ def windows(sents: list[dict], peak: int, n: int, lo: float, hi: float, hype: np
             yield s0, e0, sents[i:j + 1], [x for x in sents[:i] if x["end"] > sents[i]["start"] - 120]
 
 
-def score_window(s0, e0, inside, before, hype, audio, chat, sents_all):
+def score_window(s0, e0, inside, before, hype, audio, chat, sents_all, tz=None, words=None):
     seg = hype[int(s0):int(np.ceil(e0))]
     if not len(seg):
         return None
@@ -312,12 +399,22 @@ def score_window(s0, e0, inside, before, hype, audio, chat, sents_all):
     h = 0.6 * float(seg.max()) + 0.4 * float(top.mean())
     late = peak_at >= 0.5 * len(seg)
     bs, bnotes = backstory(before, inside, seg, s0)
+    if tz and BACKREF.search(tz["text"]):              # the first thing heard can't point back at earlier talk
+        bs = round(max(0.0, bs - 0.3), 2)
+        bnotes = bnotes + [f'the cold open "{tz["text"]}" points back at earlier talk']
     line, lnotes = fm.line_score(inside[0]["text"]) if inside else (0.5, [])
     nxt = next((x for x in sents_all if x["start"] >= e0 - 0.3), None)
     end, enotes = fm.ending_score(inside[-1]["text"], (nxt["start"] - inside[-1]["end"]) if nxt else 2.0) \
         if inside else (0.5, [])
+    if tz:
+        late = True                                     # the payoff is shown first and lands again at the end
     total = 0.45 * h + 0.3 * bs + 0.15 * line + 0.1 * end + (0.03 if late else -0.05)
-    return {"start": round(s0, 2), "end": round(e0, 2), "length": round(tight_len(inside) if inside else e0 - s0, 1),
+    tail = e0 - (s0 + peak_at)
+    return {"start": round(s0, 2), "end": round(e0, 2),
+            "length": round((tight_len(inside) if inside else e0 - s0) + (tz["length"] if tz else 0), 1),
+            "teaser": tz, "payoff_at": 0.0 if tz else round(tight_len([x for x in inside if x["start"] < s0 + peak_at]), 1),
+            "after_peak_s": round(tail, 1),
+            "words": None if words is None else round(float(words[int(s0):int(np.ceil(e0))].max()), 2),
             "source_length": round(e0 - s0, 1), "score": round(total, 3),
             "hype": round(h, 3), "audio": round(float(audio[int(s0):int(np.ceil(e0))].max()), 2),
             "chat": None if chat is None else round(float(chat[int(s0):int(np.ceil(e0))].max()), 2),
@@ -366,6 +463,7 @@ def main() -> None:
         sys.exit("--chat goes with one source: name it with --sources, or put a sidecar chat file next to each")
     analysis = root / "analysis"
     cam_arg = opt("--cam", "auto")
+    cold = "--no-cold-open" not in a
     found, cams = [], {}
     for src in srcs:
         name = src.stem
@@ -379,11 +477,16 @@ def main() -> None:
         audio, anotes = audio_curve(src, n, analysis / name / "events.json")
         cpath, coff = find_chat(src, opt("--chat"))
         chat = chat_curve(chat_times(cpath), coff, float(opt("--chat-lag", 6)), n) if cpath else None
-        hype = 0.55 * audio + 0.45 * chat if chat is not None else audio
+        allw = fm.transcript_words(analysis, name)
+        words = words_curve(allw, n)
+        if chat is not None:
+            hype = W_AUDIO * audio + W_CHAT * chat + W_WORDS * words
+        else:
+            hype = (W_AUDIO * audio + W_WORDS * words) / (W_AUDIO + W_WORDS)
         (analysis / name).mkdir(parents=True, exist_ok=True)
         (analysis / name / "hype_curve.json").write_text(json.dumps(
             {"audio": audio.round(3).tolist(), "chat": None if chat is None else chat.round(3).tolist(),
-             "hype": hype.round(3).tolist()}), encoding="utf-8")
+             "words": words.round(3).tolist(), "hype": hype.round(3).tolist()}), encoding="utf-8")
         sil = fm.silences(src, analysis, name, meta["duration"])
         if cam_arg == "auto":
             cams[name] = find_cam(src, meta["duration"], analysis / name / "cam_check.jpg")
@@ -397,22 +500,29 @@ def main() -> None:
               + (f", facecam at {cams[name]}" if cams[name] else ", no facecam") + (f" ({'; '.join(anotes)})" if anotes else ""),
               flush=True)
         for p in pk:
-            best = None
-            for s0, e0, inside, before in windows(sents, p, n, lo, hi, hype, sil):
-                w = score_window(s0, e0, inside, before, hype, audio, chat, sents)
-                if w and (best is None or w["score"] > best["score"]):
-                    best = w
-            if best:
-                best["source"] = name
-                found.append(best)
-    found.sort(key=lambda m: -m["score"])
+            tz = teaser(allw, p, reaction_end(hype, p)) if cold else None
+            alts = []                                   # every window for this peak, best first
+            for s0, e0, inside, before in windows(sents, p, n, lo, hi, hype, sil, tz["length"] if tz else 0.0):
+                w = score_window(s0, e0, inside, before, hype, audio, chat, sents, tz, words)
+                if w:
+                    w["source"] = name
+                    w["signals"] = signals_at({"audio": audio, "chat": chat, "words": words}, p)
+                    if cold and not tz:
+                        w["context_notes"] = w["context_notes"] + [
+                            "no spoken reaction at the peak to open on: the payoff wouldn't land in the first 2 s"]
+                        w["needs_context"] = True
+                    alts.append(w)
+            if alts:
+                found.append(sorted(alts, key=lambda w: -w["score"]))
+    found.sort(key=lambda alts: -alts[0]["score"])
     keep_ctx = "--keep-context" in a
-    floor = float(opt("--floor", 0.5)) * max((m["hype"] for m in found), default=0)
+    floor = float(opt("--floor", 0.5)) * max((alts[0]["hype"] for alts in found), default=0)
     picked, dropped = [], []
-    for m in found:
-        if m["hype"] < floor:
-            continue
-        if any(m["source"] == p["source"] and m["start"] < p["end"] and p["start"] < m["end"] for p in picked):
+    for alts in found:
+        # this peak's best window that doesn't overlap a moment already kept (an earlier, shorter start often fits)
+        m = next((w for w in alts if not any(w["source"] == p["source"] and w["start"] < p["end"] and
+                                             p["start"] < w["end"] for p in picked)), None)
+        if m is None or m["hype"] < floor:
             continue
         if m["needs_context"] and not keep_ctx:
             if not any(m["source"] == d["source"] and abs(m["peak_s"] - d["peak_s"]) < 5 for d in dropped):
@@ -429,13 +539,17 @@ def main() -> None:
                                                            ensure_ascii=False), encoding="utf-8")
 
     def row(m):
-        sig = f"audio {m['audio']:.2f}" + (f" · chat {m['chat']:.2f}" if m["chat"] is not None else "")
+        sig = f"audio {m['audio']:.2f}" + (f" · chat {m['chat']:.2f}" if m["chat"] is not None else "") \
+            + (f" · words {m['words']:.2f}" if m.get("words") is not None else "")
+        if m.get("teaser"):
+            sig += f" · opens on \"{m['teaser']['text'][:40]}\""
         return (f"| {m.get('rank', '-')} | {m['score']:.2f} | {m['source']} | {m['start']:.1f}-{m['end']:.1f} ({m['length']:g} s) "
                 f"| {sig} · peak {m['peak_s']:g} s{' (late)' if m['payoff_late'] else ''} | {m['backstory']:.2f} "
                 f"| \"{m['opening'][:70]}\" | {'; '.join(m['context_notes'] + m['notes'])} |")
     hdr = ["| # | score | source | window | hype | backstory | opens on | notes |", "|---|---|---|---|---|---|---|---|"]
     md = [f"# Hype moments ({lo:g}-{hi:g} s)", "", *hdr, *map(row, picked), "",
-          f"## Dropped: a stranger would need backstory ({len(dropped)})", "", *hdr, *map(row, dropped)]
+          f"## Dropped: a stranger would need backstory, or no payoff to open on ({len(dropped)})", "", *hdr,
+          *map(row, dropped)]
     (analysis / "hype_moments.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
     spec_path = Path(opt("--spec")) if opt("--spec") else (
@@ -453,8 +567,11 @@ def main() -> None:
         for m in talkers:
             c = {"id": m["id"], "hook": "", "hook_idea": m["opening"][:90],
                  "tags": {"finder": "hype_moments", "hype": m["hype"], "audio": m["audio"], "chat": m["chat"],
-                          "backstory": m["backstory"]},
-                 "segments": [[m["start"], m["first_words"], m["last_words"]]]}
+                          "words": m.get("words"), "signals": m.get("signals"), "backstory": m["backstory"],
+                          "cold_open": bool(m.get("teaser"))},
+                 # in seconds (speech_edit.py takes the words between them): the cold open, then the clip
+                 "segments": ([[m["teaser"]["start"], m["teaser"]["end"]]] if m.get("teaser") else [])
+                 + [[m["start"], m["end"]]]}
             if not one:
                 c["source"] = m["source"]
                 cm = cams.get(m["source"])
@@ -464,10 +581,11 @@ def main() -> None:
             spec["clips"].append(c)
         spec_path.parent.mkdir(parents=True, exist_ok=True)
         spec_path.write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(f"\n{len(picked)} moments kept, {len(dropped)} dropped for needing backstory -> {analysis / 'hype_moments.md'}")
+    print(f"\n{len(picked)} moments kept, {len(dropped)} dropped (backstory or no payoff to open on) -> {analysis / 'hype_moments.md'}")
     for m in picked:
         print(f"  #{m['rank']} {m['score']:.2f}  {m['source']} {m['start']:.1f}-{m['end']:.1f} ({m['length']:g} s)  "
-              f"backstory {m['backstory']:.2f}  \"{m['opening'][:60]}\"")
+              f"signals {'+'.join(m.get('signals') or []) or '-'}  backstory {m['backstory']:.2f}  "
+              + (f"opens on \"{m['teaser']['text']}\"" if m.get("teaser") else f"\"{m['opening'][:60]}\""))
     for m in dropped:
         print(f"  dropped {m['source']} {m['start']:.1f}-{m['end']:.1f}: {'; '.join(m['context_notes'])[:150]}")
     if talkers:

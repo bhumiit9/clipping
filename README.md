@@ -50,11 +50,14 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
    windows are dropped by default.
    If `sound_events.py` has run (optional: `pip install mediapipe` and `sound_events.py --get-model`), laughter,
    screams, cheers and gasps heard in the audio lift a moment, most when they come late.
-   Streams have their own finder, `hype_moments.py`: it scores every second on sudden jumps in loudness (a
-   shout, a laugh) and, with the chat replay, on bursts of chat speed against the stream's own pace, combines the
-   two, and builds 20-45 s windows on whole sentences with the reaction late. A "no backstory needed" check reads
+   Streams have their own finder, `hype_moments.py`, with no video analysis: it scores every second on loud mic
+   spikes (a shout, a laugh), on bursts of chat speed against the stream's own pace when there is a chat replay,
+   and on hook words in the transcript ("no way", "oh my god", laughter, shouted caps), merges them into
+   candidates, and cuts 20-45 s clips on whole sentences that open on a 1-2 s cold open of the reaction (the
+   payoff lands in the first second or two) and end right after the reaction peaks. A "no backstory needed" check reads
    the transcript before and inside each window and drops moments a stranger couldn't follow ("he said", "like I
-   said earlier", the reaction in the first second). It writes a clips spec for `speech_edit.py` in the stack
+   said earlier", the reaction in the first second), and ones with no spoken reaction to open on
+   (`--no-cold-open` makes plain chronological clips instead). It writes a clips spec for `speech_edit.py` in the stack
    layout (facecam on top, the whole game below, word captions), finding the facecam itself. It works on
    downloaded footage files: put the chat next to the file as `<name>.chat.jsonl.gz` with the stream second the
    file starts at in `<name>.chat_offset.txt`. Test: `.venv/bin/python -m unittest tests/test_hype_moments.py`.

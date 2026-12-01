@@ -1,7 +1,7 @@
 """reels/hype_moments.py on a synthetic stream (tests/make_hype_fixture.py): no real footage, no network.
 
-Checks that the loud, self-contained moment (the lava jump, with chat bursting after it) is found and kept as a
-20-45 s clip with its payoff late; that the moment which only makes sense with earlier context is dropped for
+Checks that the loud, self-contained moment (the lava jump, with chat bursting after it and "No way!" in the words)
+is found by all three signals and kept as a 20-45 s clip that opens on its payoff and ends right after it; that the moment which only makes sense with earlier context is dropped for
 needing backstory; that a footage file cut from the stream finds the same moment through its chat sidecar and
 offset; and that speech_edit.py turns the spec into a stack-layout clip with word captions.
 Needs espeak-ng and ffmpeg (skipped without espeak-ng). About a minute.
@@ -54,8 +54,13 @@ class HypeMomentsTest(unittest.TestCase):
         m = kept[0]
         self.assertLessEqual(m["start"], 90)                          # holds the shout at 1:30 ...
         self.assertGreaterEqual(m["end"], 95)                         # ... and the laugh after it
+        self.assertLessEqual(m["end"], 100)                           # ... and ends right after the reaction
         self.assertTrue(20 <= m["length"] <= 45, m)                   # as played, after pauses are cut
         self.assertTrue(m["payoff_late"])
+        self.assertEqual(m["teaser"]["text"], "No way! I made it!")   # cold open: the payoff in the first 2 s
+        self.assertTrue(89.5 <= m["teaser"]["start"] and m["teaser"]["end"] <= 92.5, m["teaser"])
+        self.assertEqual(m["payoff_at"], 0.0)
+        self.assertEqual(set(m["signals"]), {"audio", "chat", "words"})
         self.assertGreater(m["chat"], 0.5)
         self.assertGreater(m["audio"], 0.5)
         self.assertGreaterEqual(m["backstory"], 0.6)
@@ -68,9 +73,12 @@ class HypeMomentsTest(unittest.TestCase):
         curve = json.loads((self.camp / "analysis" / "stream" / "hype_curve.json").read_text())
         loud = [s for s, v in enumerate(curve["audio"]) if v > 0.4 and s > 10]
         self.assertTrue(all(88 <= s <= 98 or 163 <= s <= 170 for s in loud), loud)
+        hooks = [s for s, v in enumerate(curve["words"]) if v > 0.4]  # "No way!", "Ha ha ha!", "Pay up!" only
+        self.assertTrue(hooks and all(88 <= s <= 98 or 163 <= s <= 170 for s in hooks), hooks)
 
         spec = json.loads((self.camp / "plan" / "spec_stream.json").read_text())
         self.assertEqual(spec["layout"], "stack")
+        self.assertEqual(len(spec["clips"][0]["segments"]), 2)        # the cold open, then the clip
         self.assertEqual(spec["cam"], fx.CAM)
         spec["clips"][0]["hook"] = "One health point left. *Lava below.*"
         (self.camp / "plan" / "spec_stream.json").write_text(json.dumps(spec))
@@ -80,6 +88,8 @@ class HypeMomentsTest(unittest.TestCase):
         self.assertEqual(clip["cam"], fx.CAM)
         played = sum(b["end"] - b["start"] for b in clip["beats"])
         self.assertTrue(20 <= played <= 45, played)
+        self.assertTrue(89.5 <= clip["beats"][0]["start"] <= 91, clip["beats"][0])   # frame 1 is the reaction
+        self.assertIn("No way", clip["beats"][0]["text"])
         self.assertTrue(all(b.get("words") for b in clip["beats"]))   # word-by-word captions
 
         # a footage file that is a window of the stream from 60 s on, chat as a sidecar with its offset
@@ -91,8 +101,34 @@ class HypeMomentsTest(unittest.TestCase):
         p = res["moments"][0]
         self.assertTrue(p["start"] <= 30 and p["end"] >= 35, p)        # the shout at 1:30 = 0:30 in the file
         self.assertGreater(p["chat"], 0.5)
+        self.assertEqual(p["teaser"]["text"], "No way! I made it!")
         self.assertEqual(len(res["dropped_needs_context"]), 1)
         self.assertEqual(json.loads((self.camp / "plan" / "spec_part.json").read_text())["layout"], "speaker")
+
+        # --no-cold-open: plain chronological clip, one segment
+        out = self.run_tool("hype_moments.py", "--sources", "stream", "--cam", "none", "--no-cold-open",
+                            "--spec", str(self.camp / "plan" / "spec_plain.json"))
+        res = json.loads((self.camp / "analysis" / "hype_moments.json").read_text())
+        self.assertIsNone(res["moments"][0]["teaser"])
+        self.assertEqual(len(json.loads((self.camp / "plan" / "spec_plain.json").read_text())["clips"][0]["segments"]), 1)
+
+    def test_words_and_teaser(self):
+        sys.path.insert(0, str(TOOL))
+        import numpy as np
+        import hype_moments as hm
+        words = [(10.0, 10.3, "Okay"), (10.3, 10.6, "watch"), (10.6, 11.0, "this."),
+                 (30.0, 30.3, "Oh"), (30.3, 30.5, "my"), (30.5, 30.9, "God!"), (31.0, 31.3, "LET'S"), (31.3, 31.7, "GO!"),
+                 (50.0, 50.3, "ha"), (50.3, 50.6, "ha"), (50.6, 50.9, "ha")]
+        c = hm.words_curve(words, 60)
+        self.assertLess(c[10], 0.4)                                    # plain talk
+        self.assertGreaterEqual(c[30], 0.9)                            # hook phrase + caps + exclamations
+        self.assertGreaterEqual(c[50], 0.7)                            # laughter
+        tz = hm.teaser(words, 30, 32)
+        self.assertEqual(tz["text"], "Oh my God! LET'S GO!")
+        self.assertIsNone(hm.teaser(words, 10, 11))                    # nothing said worth opening on
+        hype = np.zeros(60)
+        hype[30:35] = [1.0, 0.9, 0.8, 0.6, 0.2]
+        self.assertEqual(hm.reaction_end(hype, 30), 33)                # back under half the peak after 33 s
 
     def test_backstory_rules(self):
         sys.path.insert(0, str(TOOL))
