@@ -70,7 +70,8 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
 4. **Edit** (`edit_viral.py`): captions in their own strip by default (small, one line, never on the creator's
    face, the gameplay or the picture; between facecam and game on stack clips, a bottom bar right under the
    picture otherwise; the hook (at most four words) and the page host sit in the strip; `frame_check.py` makes
-   the contact sheets to check it), one continuous take per clip by default (no jump cuts, no pauses or sentences
+   the contact sheets to check it), one continuous take per clip by default, inside one camera shot (`shots.py` lists the shots) and
+   rendered in one go (no jump cuts, no joins, no pauses or sentences
    removed, one framing; `--tighten` / `"tighten": true` brings back fast cuts), hook on screen in frame 1, word captions, optional desk
    frame with an OLED look, speaker framing for talking clips (`speech_edit.py`, `speaker.py`). Top quality,
    no size limit, no transition sounds.

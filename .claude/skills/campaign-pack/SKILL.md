@@ -124,8 +124,11 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      reads as a continuation.
    - ONE CONTINUOUS TAKE per clip by default (the user's call, 1 Dec 2026): a single unbroken stretch of the
      footage, starting a few seconds before the action and ending right after the payoff; no jump cuts, no
-     punch-ins between beats, nothing removed from the middle. Beats only time the captions (same `zoom`,
-     `"seamless": true`). Fast cuts (a new beat every 1-2.5 s, punch-ins) only when a campaign asks for them.
+     punch-ins between beats, nothing removed from the middle, and inside ONE camera shot of the footage (run
+     `reels\shots.py <slug>` on edited footage such as broadcasts or fan compilations and pick a stretch inside
+     one shot; if a moment needs two shots, pick another moment). Beats only time the captions (same `zoom`,
+     `"seamless": true`); `edit_viral.py` renders the whole stretch in one go and refuses joins unless the clip
+     has `"cuts": true`. Fast cuts (a new beat every 1-2.5 s, punch-ins) only when a campaign asks for them.
      No whoosh or transition sounds on cuts: the user doesn't want them on any clip (21 Nov 2026); `sfx` stays
      `"none"` unless the user asks for a sound.
    - Captions (`text`) say what's happening in 2-5 words per beat; labels for comparisons (GOOD / EVIL, DAY 1).

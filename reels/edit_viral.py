@@ -1,5 +1,8 @@
-r"""Edit Reels/Shorts like a short-form editor: a sequence of short beats with hard cuts, zoom punch-ins, flash
-cuts, word-by-word captions, a hook in the first frame and an end card.
+r"""Edit Reels/Shorts: ONE unbroken stretch of the source per clip (the default since 1 Dec 2026: no cuts, no joins,
+no stitched shots; the beats in edit.json only time the captions), the hook in the first frame, small captions in
+their own strip, the page host in the strip, an optional end card. Clips with "cuts": true (or rules.json
+"allow_cuts": true, only when a campaign asks) keep the old beat-by-beat edit with hard cuts and punch-ins.
+Pick the stretch inside ONE camera shot of the footage: reels\shots.py lists them.
 
 usage: edit_viral.py <campaign> [clip ids]
 Reads   <campaign>\edit.json      list of clips (format below); footage from <campaign>\source\
@@ -618,6 +621,34 @@ def host_protected(clip, frame, srcdir, beats, tmp):
     return {"hard": hard, "soft": soft}
 
 
+def one_take(clip, beats, root):
+    """Every clip is ONE unbroken stretch of the source by default: no cuts, no joins, no stitched shots, no pauses
+    taken out (the user's call, 1 Dec 2026). Returns the single beat that covers the whole stretch, or None when the
+    clip may cut: "cuts": true on the clip, or rules.json "allow_cuts": true, only when a campaign asks for an
+    edit with cuts (speech_edit.py --tighten sets it). A clip whose beats are not one contiguous stretch of one
+    file, at one speed and one framing, is refused."""
+    try:
+        rules = json.loads((root / "rules.json").read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001
+        rules = {}
+    if clip.get("cuts") or rules.get("allow_cuts"):
+        return None
+    first = beats[0]
+    for a, b in zip(beats, beats[1:]):
+        if b["src"] != a["src"] or abs(float(b["start"]) - float(a["end"])) > 0.05:
+            sys.exit(f"{clip['id']}: beats jump from {a['src']} {a['end']} to {b['src']} {b['start']}: a clip is one "
+                     "unbroken stretch of the source (set \"cuts\": true only when the campaign asks for cuts)")
+    for b in beats:
+        for k in ("speed", "zoom", "focus", "layout", "cam", "speaker", "mute", "flash", "bright"):
+            if b.get(k) != first.get(k):
+                sys.exit(f"{clip['id']}: beats change {k} inside the clip: that reads as a cut. One take keeps one "
+                         "framing (set \"cuts\": true only when the campaign asks for cuts)")
+    take = {k: v for k, v in first.items() if k not in ("words", "text", "label", "label_color")}
+    take["start"], take["end"] = first["start"], beats[-1]["end"]
+    take["seamless"] = True
+    return take
+
+
 def build_clip(root, clip, tmp):
     beats = clip["beats"]
     srcdir = root / "source"
@@ -659,15 +690,26 @@ def build_clip(root, clip, tmp):
             b["cam"] = clip["cam"]
         if clip.get("blur_cam") and "blur_cam" not in b:
             b["blur_cam"] = clip["blur_cam"]
-    for i, b in enumerate(beats):
-        if i and "_center" in beats[i - 1]:      # stay on the same person when it's unclear who is talking
-            b.setdefault("_hint", beats[i - 1]["_center"])
-            b.setdefault("_prev", beats[i - 1].get("_speaker"))
-        p, d = render_beat(tmp, i, b, clip.get("layout", "full"), srcdir)
+    take = one_take(clip, beats, root)
+    if take:
+        # ONE unbroken stretch of the source (the default, the user's call, 1 Dec 2026): it is cut out and rendered
+        # in one go, so the clip has no join anywhere. The beats only time the captions and labels.
+        p, total = render_beat(tmp, 0, take, clip.get("layout", "full"), srcdir)
         parts.append(p)
-        starts.append(t)
-        t += d
-    total = t
+        for b in beats:
+            starts.append(t)
+            t += (float(b["end"]) - float(b["start"])) / max(0.5, min(2.0, float(b.get("speed", 1.0))))
+        print(f"   one take: {take['src']} {float(take['start']):.2f}-{float(take['end']):.2f} s, no cuts or joins")
+    else:
+        for i, b in enumerate(beats):
+            if i and "_center" in beats[i - 1]:      # stay on the same person when it's unclear who is talking
+                b.setdefault("_hint", beats[i - 1]["_center"])
+                b.setdefault("_prev", beats[i - 1].get("_speaker"))
+            p, d = render_beat(tmp, i, b, clip.get("layout", "full"), srcdir)
+            parts.append(p)
+            starts.append(t)
+            t += d
+        total = t
     lst = tmp / "list.txt"
     lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
     joined = tmp / "joined.mov"

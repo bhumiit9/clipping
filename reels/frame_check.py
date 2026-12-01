@@ -8,7 +8,11 @@ also uses the face and game boxes edit_viral.py recorded in clips\layout.json:
   - a face is looked for inside the facecam panel in each frame (OpenCV), so a cam rect that misses the face, or
     a facecam the streamer turned off, shows up;
   - every text card (hook, captions, host) is checked against the facecam panel and the game frame: none may
-    overlap them (finish.py fails the same thing).
+    overlap them (finish.py fails the same thing);
+  - the clip must be ONE unbroken shot: on full / wide clips (edited footage) shots.py's detector looks for a
+    camera cut or dissolve inside the picture and lists any it finds with a before | after image
+    (analysis\frame_check\<id>_changes.jpg): a performer moving close to the camera can be flagged too, so look.
+    Stack clips are one stretch of one stream file (edit_viral.py refuses anything else).
 Prints one line per clip: OK, or what to look at. It never edits anything.
 """
 from __future__ import annotations
@@ -24,6 +28,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import campaign  # noqa: E402
+import shots  # noqa: E402
 
 POINTS = (0.1, 0.3, 0.5, 0.7, 0.9)
 
@@ -61,7 +66,7 @@ def check(root: Path, clip: Path, cards: list[dict]) -> list[str]:
             if overlaps(c["box"], k["box"]):
                 notes.append(f"{name} overlaps the {k['card']}")
     d = duration(clip)
-    shots, seen = [], 0
+    sheet, seen = [], 0
     for f in POINTS:
         img = frame(clip, d * f)
         if img is None:
@@ -72,13 +77,36 @@ def check(root: Path, clip: Path, cards: list[dict]) -> list[str]:
             hits = det.detectMultiScale(crop, 1.1, 5, minSize=(60, 60))
             seen += len(hits) > 0
             cv2.rectangle(img, (x0, y0), (x1, y1), (0, 200, 255), 4)
-        shots.append(cv2.resize(img, (270, 480)))
-    if face and seen < len(shots) - 1:
-        notes.append(f"a face was found in the facecam panel in only {seen} of {len(shots)} frames: check the cam rect")
+        sheet.append(cv2.resize(img, (270, 480)))
+    if face and seen < len(sheet) - 1:
+        notes.append(f"a face was found in the facecam panel in only {seen} of {len(sheet)} frames: check the cam rect")
+    # edited footage (full / wide clips: broadcasts, fan videos) can cut or dissolve inside a stretch; a stream's
+    # facecam is one live capture and edit_viral.py already refuses a clip that isn't one stretch of one file, so
+    # stack clips skip this (a streamer moving close to the cam, or a keyed cam with the game behind, looks like a
+    # cut to the detector)
+    pic = None if face else next((c["box"] for c in cards if c.get("card") == "picture"), None)
+    region = (pic[0], pic[1], pic[2] - pic[0], pic[3] - pic[1]) if pic else None
+    changes = shots.detect(shots.frames(clip, crop=region)) if pic else []
+    if changes:
+        # before / after each flagged second, side by side, so it takes a glance to tell a cut from movement
+        pairs = []
+        for t, _k in changes:
+            a, b = frame(clip, max(0.0, t - 0.4)), frame(clip, min(d - 0.05, t + 0.4))
+            if a is not None and b is not None:
+                pairs.append(np.hstack([cv2.resize(a, (270, 480)), cv2.resize(b, (270, 480))]))
+        out = root / "analysis" / "frame_check"
+        out.mkdir(parents=True, exist_ok=True)
+        if pairs:
+            rows = [np.hstack(pairs[k:k + 3] + [np.zeros_like(pairs[0])] * (3 - len(pairs[k:k + 3])))
+                    for k in range(0, len(pairs), 3)]
+            cv2.imwrite(str(out / f"{clip.stem}_changes.jpg"), np.vstack(rows))
+        notes.append("possible camera change at " + ", ".join(f"{t:g} s ({k})" for t, k in changes)
+                     + f": a clip is one unbroken shot; look at analysis/frame_check/{clip.stem}_changes.jpg "
+                     "(before | after each one) to tell a cut from movement")
     out = root / "analysis" / "frame_check"
     out.mkdir(parents=True, exist_ok=True)
-    if shots:
-        cv2.imwrite(str(out / f"{clip.stem}.jpg"), np.hstack(shots))
+    if sheet:
+        cv2.imwrite(str(out / f"{clip.stem}.jpg"), np.hstack(sheet))
     return sorted(set(notes))
 
 

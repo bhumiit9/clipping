@@ -248,7 +248,8 @@ def main():
                 if bt.get("words"):
                     bt["words"] = [[a, z, mask(x)] for a, z, x in bt["words"]]
         clip = {"id": c["id"], "hook": c["hook"], "hook_until": c.get("hook_until", 3.2), "layout": clayout,
-                "tags": c.get("tags", {}), "beats": beats, "continuous": not tighten}
+                "tags": c.get("tags", {}), "beats": beats, "continuous": not tighten,
+                **({"cuts": True} if tighten else {})}
         if spec.get("brand"):
             clip["brand"] = spec["brand"]
         for k in ("cam", "hook_y", "logo"):              # layout "stack" (streamer clips) and a brief's logo
