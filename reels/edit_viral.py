@@ -45,7 +45,9 @@ edit.json:
   the screen with them (reels\speaker.py); "focus": [x, y] hints at a person, "speaker": "focus" locks to them.
   ]}]
 
-Editing rules this follows (and why): something changes every 1-2.5 s (Instagram/YouTube both say viewers decide
+Default since 1 Dec 2026: one continuous take per clip (speech_edit.py writes contiguous beats with one zoom and
+"seamless": true), no jump cuts. With "tighten" the older fast style below applies.
+Editing rules the fast style follows (and why): something changes every 1-2.5 s (Instagram/YouTube both say viewers decide
 in the first seconds and swipe dead air), the payoff is shown fast and fully, captions are big and short (most
 watch muted), no transition sounds on cuts (the user rejected the whoosh), everything important sits inside the safe zone (top 220 px and bottom
 ~420 px are covered by the app UI), and the end card carries the brand's call to action.

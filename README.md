@@ -53,11 +53,11 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
    Streams have their own finder, `hype_moments.py`, with no video analysis: it scores every second on loud mic
    spikes (a shout, a laugh), on bursts of chat speed against the stream's own pace when there is a chat replay,
    and on hook words in the transcript ("no way", "oh my god", laughter, shouted caps), merges them into
-   candidates, and cuts 20-45 s clips on whole sentences that open on a 1-2 s cold open of the reaction (the
-   payoff lands in the first second or two) and end right after the reaction peaks. A "no backstory needed" check reads
+   candidates, and picks for each one continuous 20-45 s stretch on whole sentences, starting a few seconds
+   before the action and ending right after the reaction peaks (a 1-2 s cold open of the reaction is optional,
+   `--cold-open`). A "no backstory needed" check reads
    the transcript before and inside each window and drops moments a stranger couldn't follow ("he said", "like I
-   said earlier", the reaction in the first second), and ones with no spoken reaction to open on
-   (`--no-cold-open` makes plain chronological clips instead). It writes a clips spec for `speech_edit.py` in the stack
+   said earlier", the reaction in the first second). It writes a clips spec for `speech_edit.py` in the stack
    layout (facecam on top, the whole game below, word captions), finding the facecam itself. It works on
    downloaded footage files: put the chat next to the file as `<name>.chat.jsonl.gz` with the stream second the
    file starts at in `<name>.chat_offset.txt`. Test: `.venv/bin/python -m unittest tests/test_hype_moments.py`.
@@ -67,7 +67,8 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
    signals, 40% judge). It is a guide for sorting, recorded next to each clip's real results.
 3. **Story arc.** Moments of 10 s or more are checked for shape: open high, spike within 10 s, keep peaking,
    no flat stretch over 6 s.
-4. **Edit** (`edit_viral.py`): a beat every 1-2.5 s, hook on screen in frame 1, word captions, optional desk
+4. **Edit** (`edit_viral.py`): one continuous take per clip by default (no jump cuts, no pauses or sentences
+   removed, one framing; `--tighten` / `"tighten": true` brings back fast cuts), hook on screen in frame 1, word captions, optional desk
    frame with an OLED look, speaker framing for talking clips (`speech_edit.py`, `speaker.py`). Top quality,
    no size limit, no transition sounds.
 5. **Score** (`predict.py`): a rule-based pre-publish score out of 100 (opening, pacing, hold, payoff, craft)

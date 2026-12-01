@@ -12,6 +12,8 @@ What the score measures (all from the file itself; nothing here knows the future
                frame 1, sound from the start. Instagram and YouTube both say viewers decide in the first seconds.
   pacing   25  how long the picture goes without a change (cut, clear movement). Talking clips are allowed
                longer, because the speech carries them. Every stretch that's too long is listed with its seconds.
+               A clip marked "continuous" (one unbroken take, the default edit now) has no cuts by design: there a
+               change is the picture moving or someone talking or singing, so only stretches of nothing count.
   hold     15  dead air: seconds with neither movement nor sound; a middle that sags. For clips of 10 s or
                more, 40% of this part is the story arc: open high (not below the clip's own average), a spike
                within the first 10 s, a new peak at least every 8 s, no flat stretch longer than 6 s.
@@ -118,9 +120,17 @@ def score_clip(path: Path, clip: dict, rules: dict, playbook: dict) -> dict:
     base = np.array([np.median(mv[max(0, i - FPS):i]) if i else 0.0 for i in range(n)])
     is_move = (mv > 0.30) & (mv > 2.5 * base + 0.05)
     change = is_cut | is_move
-    for a, _ in bt[1:]:                 # the edit's own cuts are certain (a jump cut on one speaker barely
-        i = int(round(a * FPS))         # changes the picture, so pixels alone would miss it)
-        if 0 < i < n:
+    if clip.get("continuous"):
+        # a continuous take has no cuts by design (the user's call, 1 Dec 2026), so pacing judges whether it is alive:
+        # the picture moving (people, gameplay) or someone talking or singing. A stretch with neither still counts
+        # against it, and "hold" still catches dead air
+        db = np.asarray(f["db"])
+        voiced = db[:n] > (np.median(db[:n]) - 6 if len(db) else -35)
+        change = is_cut | (mv > 0.06) | voiced
+    continuous = bool(clip.get("continuous"))
+    for a, _ in ([] if continuous else bt[1:]):   # the edit's own cuts are certain (a jump cut on one speaker
+        i = int(round(a * FPS))                   # barely changes the picture, so pixels alone would miss it);
+        if 0 < i < n:                             # a continuous clip has no cuts: only the footage's own changes
             change[i] = True
 
     # ---- opening (first second, and the first change)
@@ -155,8 +165,9 @@ def score_clip(path: Path, clip: dict, rules: dict, playbook: dict) -> dict:
     for a, b in gaps:
         i = which_beat(bt, a / FPS + 0.2)
         weak.append({"from": sec(a), "to": sec(b), "why": f"{(b - a) / FPS:.1f} s with no cut and no clear movement"})
-        fixes.append({"beat": i, "do": f"split or shorten this beat (limit {limit:g} s without a change): cut to another shot, "
-                                       "or trim it"})
+        fixes.append({"beat": i, "do": (f"continuous clip, so no cuts: pick a livelier stretch of the footage, or a shorter "
+                                        f"one (limit {limit:g} s without a change)") if continuous else
+                      (f"split or shorten this beat (limit {limit:g} s without a change): cut to another shot, or trim it")})
 
     # ---- hold: dead air and a sagging middle
     quiet = f["db"] < -45

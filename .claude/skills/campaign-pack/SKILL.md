@@ -122,7 +122,10 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      different words from the spoken first line and is the shorter of the two (aim for 6 words or fewer).
    - The last beat points back at the first: a word from the hook, or the opening picture again, so a replay
      reads as a continuation.
-   - A new beat every 1-2.5 s: hard cut, `zoom` punch-in or slow push on every beat, `flash` on the big cuts.
+   - ONE CONTINUOUS TAKE per clip by default (the user's call, 1 Dec 2026): a single unbroken stretch of the
+     footage, starting a few seconds before the action and ending right after the payoff; no jump cuts, no
+     punch-ins between beats, nothing removed from the middle. Beats only time the captions (same `zoom`,
+     `"seamless": true`). Fast cuts (a new beat every 1-2.5 s, punch-ins) only when a campaign asks for them.
      No whoosh or transition sounds on cuts: the user doesn't want them on any clip (21 Nov 2026); `sfx` stays
      `"none"` unless the user asks for a sound.
    - Captions (`text`) say what's happening in 2-5 words per beat; labels for comparisons (GOOD / EVIL, DAY 1).
@@ -181,14 +184,15 @@ When the footage is people talking, the clip is built from the **words**, not fr
    way", laughter) and, when the chat replay is there (`--chat file@offset`, or a `source\<name>.chat.jsonl.gz`
    sidecar), bursts of chat speed; drops the ones a stranger couldn't follow without earlier context ("he said",
    "like I said earlier") or with no spoken reaction to open on; and writes the clips spec for 20-45 s clips
-   that open on a 1-2 s cold open of the reaction and end right after it, in the `stack` layout when it finds the facecam
+   that are one continuous stretch starting a few seconds before the action and ending right after it, in the `stack` layout when it finds the facecam
    (check `analysis\<source>\cam_check.jpg`, or pass `--cam x,y,w,h`). Read `analysis\hype_moments.md`, watch
    each pick, write the hooks (facts only), then step 4 with `--spec` if it wrote `clips_spec_hype.json`.
 3. Write `plan\clips_spec.json` (format in `reels\speech_edit.py`): for each clip its `segments` as
    [near-seconds, "first words", "last words"], the hook, tags, plus `source`, `brand`, `cta` and `fixes` for
    Whisper mishearings of names.
-4. `reels\speech_edit.py <slug> --show` writes `edit.json`. It cuts on word boundaries, trims pauses over 0.45 s
-   and "um/uh", gives every beat its word times (captions light up exactly as each word is spoken) and sets
+4. `reels\speech_edit.py <slug> --show` writes `edit.json`. By default each segment plays as one continuous take
+   (no pauses or ums cut, one framing; give one segment per clip); with `--tighten` it trims pauses over 0.45 s
+   and "um/uh" instead. It gives every beat its word times (captions light up exactly as each word is spoken) and sets
    `"layout": "speaker"`: the editor finds whoever is talking in each beat and fills the screen with them
    (`reels\speaker.py`), 9:16 when the source is sharp enough, otherwise 4:5 on a blur. Set `focus` (and `lock`)
    in the spec only if it keeps picking the wrong person.

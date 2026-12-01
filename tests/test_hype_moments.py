@@ -45,7 +45,7 @@ class HypeMomentsTest(unittest.TestCase):
 
     def test_stream_and_footage_file(self):
         cam = ",".join(map(str, fx.CAM))
-        out = self.run_tool("hype_moments.py", "--sources", "stream", "--cam", cam,
+        out = self.run_tool("hype_moments.py", "--sources", "stream", "--cam", cam, "--cold-open",
                             "--spec", str(self.camp / "plan" / "spec_stream.json"))
         self.assertIn("chat: stream.chat.jsonl.gz", out)
         res = json.loads((self.camp / "analysis" / "hype_moments.json").read_text())
@@ -55,7 +55,7 @@ class HypeMomentsTest(unittest.TestCase):
         self.assertLessEqual(m["start"], 90)                          # holds the shout at 1:30 ...
         self.assertGreaterEqual(m["end"], 95)                         # ... and the laugh after it
         self.assertLessEqual(m["end"], 100)                           # ... and ends right after the reaction
-        self.assertTrue(20 <= m["length"] <= 45, m)                   # as played, after pauses are cut
+        self.assertTrue(20 <= m["length"] <= 45, m)                   # the uncut stretch plus the cold open
         self.assertTrue(m["payoff_late"])
         self.assertEqual(m["teaser"]["text"], "No way! I made it!")   # cold open: the payoff in the first 2 s
         self.assertTrue(89.5 <= m["teaser"]["start"] and m["teaser"]["end"] <= 92.5, m["teaser"])
@@ -85,15 +85,16 @@ class HypeMomentsTest(unittest.TestCase):
         out = self.run_tool("speech_edit.py", "--spec", str(self.camp / "plan" / "spec_stream.json"))
         clip = json.loads((self.camp / "edit.json").read_text())[0]
         self.assertEqual(clip["layout"], "stack")
+        self.assertTrue(clip["continuous"])
         self.assertEqual(clip["cam"], fx.CAM)
         played = sum(b["end"] - b["start"] for b in clip["beats"])
         self.assertTrue(20 <= played <= 45, played)
-        self.assertTrue(89.5 <= clip["beats"][0]["start"] <= 91, clip["beats"][0])   # frame 1 is the reaction
+        self.assertTrue(89.4 <= clip["beats"][0]["start"] <= 91, clip["beats"][0])   # frame 1 is the reaction
         self.assertIn("No way", clip["beats"][0]["text"])
         self.assertTrue(all(b.get("words") for b in clip["beats"]))   # word-by-word captions
 
         # a footage file that is a window of the stream from 60 s on, chat as a sidecar with its offset
-        out = self.run_tool("hype_moments.py", "--sources", "part", "--cam", "none",
+        out = self.run_tool("hype_moments.py", "--sources", "part", "--cam", "none", "--cold-open",
                             "--spec", str(self.camp / "plan" / "spec_part.json"))
         self.assertIn("part.chat.jsonl.gz (offset 60 s)", out)
         res = json.loads((self.camp / "analysis" / "hype_moments.json").read_text())
@@ -105,12 +106,28 @@ class HypeMomentsTest(unittest.TestCase):
         self.assertEqual(len(res["dropped_needs_context"]), 1)
         self.assertEqual(json.loads((self.camp / "plan" / "spec_part.json").read_text())["layout"], "speaker")
 
-        # --no-cold-open: plain chronological clip, one segment
-        out = self.run_tool("hype_moments.py", "--sources", "stream", "--cam", "none", "--no-cold-open",
+        # the default: ONE continuous take per clip, no cold open, nothing cut out of the middle
+        out = self.run_tool("hype_moments.py", "--sources", "stream", "--cam", cam,
                             "--spec", str(self.camp / "plan" / "spec_plain.json"))
         res = json.loads((self.camp / "analysis" / "hype_moments.json").read_text())
-        self.assertIsNone(res["moments"][0]["teaser"])
-        self.assertEqual(len(json.loads((self.camp / "plan" / "spec_plain.json").read_text())["clips"][0]["segments"]), 1)
+        m = res["moments"][0]
+        self.assertIsNone(m["teaser"])
+        self.assertTrue(m["start"] <= 88 and 95 <= m["end"] <= 100, m)   # a few seconds before, right after the reaction
+        self.assertTrue(20 <= m["end"] - m["start"] <= 45.5, m)        # 20-45 s of uncut source
+        spec = json.loads((self.camp / "plan" / "spec_plain.json").read_text())
+        self.assertEqual(len(spec["clips"][0]["segments"]), 1)
+        spec["clips"][0]["hook"] = "One health point left."
+        (self.camp / "plan" / "spec_plain.json").write_text(json.dumps(spec))
+        self.run_tool("speech_edit.py", "--spec", str(self.camp / "plan" / "spec_plain.json"))
+        clip = json.loads((self.camp / "edit.json").read_text())[0]
+        b = clip["beats"]
+        self.assertTrue(clip["continuous"])
+        self.assertTrue(all(abs(y["start"] - x["end"]) < 0.01 for x, y in zip(b, b[1:])), b)   # no gap anywhere
+        self.assertEqual({tuple(x["zoom"]) for x in b}, {(b[0]["zoom"][0],) * 2})             # one framing
+        self.assertTrue(all(x.get("seamless") for x in b))                                     # no audio dips
+        self.assertAlmostEqual(b[0]["start"], m["start"], delta=0.05)
+        self.assertAlmostEqual(b[-1]["end"], m["end"], delta=0.6)
+        self.assertTrue(all(x.get("words") for x in b if x["end"] - x["start"] > 1))         # still captioned
 
     def test_words_and_teaser(self):
         sys.path.insert(0, str(TOOL))

@@ -8,15 +8,17 @@ usage: hype_moments.py <campaign> [options]
                          to the file is used when there is one: source\<name>.chat.jsonl.gz or
                          source\<name>.live_chat.json, with the offset in source\<name>.chat_offset.txt.
   --chat-lag 6           seconds chat types after what it reacts to (the chat curve is moved back by this)
-  --min 20 --max 45      clip length in seconds, as played: after speech_edit.py cuts the pauses
+  --min 20 --max 45      clip length in seconds: the uncut stretch (with --tighten: as played after speech_edit.py
+                         cuts the pauses)
   --top 8                moments to keep
   --cam auto|none|x,y,w,h   facecam rect (0-1 of the frame) for the streamer layout. auto (default) looks for a
                          face that stays put in one place across the source and writes analysis\<source>\cam_check.jpg
                          to check it by eye; none = no facecam.
   --floor 0.5            drop moments whose hype is under this share of the best one (0 = keep all)
   --keep-context         keep moments that need backstory (they stay flagged)
-  --no-cold-open         plain chronological clips: no 1-2 s payoff teaser at the start (then the payoff only
-                         lands at the end, and moments with no spoken reaction to open on are not dropped)
+  --cold-open            open each clip on a 1-2 s teaser of its payoff, then the build-up (a jump cut; off by
+                         default: clips are one continuous take unless a campaign asks for this)
+  --tighten              the clip spec asks speech_edit.py to cut pauses and ums (jump cuts; off by default)
   --spec FILE            where to write the clips spec (default plan\clips_spec.json, or plan\clips_spec_hype.json
                          when clips_spec.json already exists; it is never overwritten)
 Works on any footage file: downloaded VODs, campaign footage folders, windows cut from a stream. If
@@ -35,7 +37,8 @@ cuts, word captions and the backstory check).
 2. Candidates: the hype curve's peaks, at least 20 s apart (nearby spikes merge into one), each listing which
    signals fired around it. Each becomes the payoff of a 20-45 s clip cut on whole sentences that ENDS RIGHT AFTER
    THE REACTION: within a few seconds of the hype falling back under half its peak. Every start sentence in range
-   is tried; the best window is kept.
+   is tried; the best window is kept. By default each clip is ONE CONTINUOUS STRETCH of the source, starting a few
+   seconds before the action and ending right after the reaction: no cuts inside it at all.
 3. No backstory needed: the transcript before and inside each window is read the way a stranger scrolling past
    would hear it. Points are lost for: opening on "he / that / and / because" or mid-sentence; starting on the
    answer to a question asked just before the cut; "like I said / remember when / told you / earlier / again / that
@@ -43,7 +46,7 @@ cuts, word captions and the backstory check).
    that was introduced before it; the big reaction landing in the first 3 s (its cause happened before the clip).
    Under 0.6 = needs context: dropped (or kept and flagged with --keep-context). Because start sentences are
    searched, a window that can take in its own setup does so and passes.
-   Payoff first: the clip opens on a 1-2 s cold open of the reaction itself (a hook word or exclamation at the
+   With --cold-open only: the clip opens on a 1-2 s cold open of the reaction itself (a hook word or exclamation at the
    peak, e.g. "No way! I made it!"; else whatever was said at the loud peak; else the reaction's own sound and
    picture when Whisper wrote no words for it), then plays the build-up and ends right after the same reaction. So the payoff lands in
    the first second or two, and the hook is in frame 1. A moment with nothing loud or said at its peak to open on,
@@ -96,6 +99,7 @@ LAUGH = {"ha", "haha", "hahaha", "hahahaha", "lol", "lmao", "lmfao", "hehe"}
 W_AUDIO, W_CHAT, W_WORDS = 0.45, 0.35, 0.20      # how the three signals combine (renormalised without chat)
 TEASER = (1.0, 2.2)                               # the cold open: seconds of the reaction shown first
 TAIL = 3.0                                        # end at most this long after the reaction has died down
+TIGHTEN = [False]                                 # --tighten: lengths as played after pauses are cut
 
 
 # ---------- signals ----------
@@ -382,7 +386,7 @@ def tight_len(sents: list[dict]) -> float:
     return total + 0.3
 
 def windows(sents: list[dict], peak: int, n: int, lo: float, hi: float, hype: np.ndarray, sil: list,
-            extra: float = 0.0):
+            extra: float = 0.0, tighten: bool = False):
     """Every (start sentence, end sentence) pair that ends right after the reaction (no later than TAIL s after it
     dies down) and plays lo-hi long including `extra` (the cold open)."""
     rend = reaction_end(hype, peak)
@@ -401,7 +405,8 @@ def windows(sents: list[dict], peak: int, n: int, lo: float, hi: float, hype: np
                 continue
             if e > e_max or e - sents[i]["start"] > 3 * hi:
                 break
-            played = tight_len(sents[i:j + 1]) + extra   # pauses get cut, so judge the length the viewer sees
+            # the length the viewer sees: the uncut stretch, or after the pauses are cut with --tighten
+            played = (tight_len(sents[i:j + 1]) if tighten else e - sents[i]["start"] + 0.4) + extra
             if played > hi:
                 break
             if played < lo:
@@ -432,7 +437,7 @@ def score_window(s0, e0, inside, before, hype, audio, chat, sents_all, tz=None, 
     total = 0.45 * h + 0.3 * bs + 0.15 * line + 0.1 * end + (0.03 if late else -0.05)
     tail = e0 - (s0 + peak_at)
     return {"start": round(s0, 2), "end": round(e0, 2),
-            "length": round((tight_len(inside) if inside else e0 - s0) + (tz["length"] if tz else 0), 1),
+            "length": round((tight_len(inside) if (inside and TIGHTEN[0]) else e0 - s0) + (tz["length"] if tz else 0), 1),
             "teaser": tz, "payoff_at": 0.0 if tz else round(tight_len([x for x in inside if x["start"] < s0 + peak_at]), 1),
             "after_peak_s": round(tail, 1),
             "words": None if words is None else round(float(words[int(s0):int(np.ceil(e0))].max()), 2),
@@ -484,7 +489,9 @@ def main() -> None:
         sys.exit("--chat goes with one source: name it with --sources, or put a sidecar chat file next to each")
     analysis = root / "analysis"
     cam_arg = opt("--cam", "auto")
-    cold = "--no-cold-open" not in a
+    cold = "--cold-open" in a and "--no-cold-open" not in a
+    tighten = "--tighten" in a
+    TIGHTEN[0] = tighten
     found, cams = [], {}
     for src in srcs:
         name = src.stem
@@ -524,7 +531,7 @@ def main() -> None:
         for p in pk:
             tz = cold_open(allw, p, reaction_end(hype, p), audio) if cold else None
             alts = []                                   # every window for this peak, best first
-            for s0, e0, inside, before in windows(sents, p, n, lo, hi, hype, sil, tz["length"] if tz else 0.0):
+            for s0, e0, inside, before in windows(sents, p, n, lo, hi, hype, sil, tz["length"] if tz else 0.0, tighten):
                 w = score_window(s0, e0, inside, before, hype, audio, chat, sents, tz, words)
                 if w:
                     w["source"] = name
@@ -583,7 +590,7 @@ def main() -> None:
         one = len({m["source"] for m in talkers}) == 1
         src0 = talkers[0]["source"]
         cam0 = cams.get(src0)
-        spec = {"source": src0, "layout": "stack" if cam0 else "speaker", "clips": []}
+        spec = {"source": src0, "layout": "stack" if cam0 else "speaker", "clips": [], "tighten": tighten}
         if cam0:
             spec["cam"] = cam0
         for m in talkers:

@@ -1,6 +1,12 @@
 r"""Build edit.json for TALKING footage (podcasts, streams, shows, interviews) from Whisper word timings.
 
-usage: speech_edit.py <campaign> [--show] [--keep-pauses] [--keep-fillers] [--append] [--spec <file>]
+usage: speech_edit.py <campaign> [--show] [--tighten] [--keep-pauses] [--keep-fillers] [--append] [--spec <file>]
+
+CONTINUOUS BY DEFAULT: each segment plays as one unbroken take, exactly as it happened: no pauses or "um"s cut,
+no zoom changes between beats and no audio dip at a beat boundary, so viewers see no jump cut. Beats then only
+time the word captions. A segment given in seconds plays from its start second to its end second even where
+nobody talks. Use one segment per clip for a fully continuous clip. --tighten (or "tighten": true on the spec or
+a clip) brings back the old edit below: pauses and ums cut, alternating framings, jump cuts.
 Reads   <campaign>\plan\clips_spec.json   which sentences each clip uses (format below; --spec reads another file,
         e.g. the plan\clips_spec_hype.json that hype_moments.py writes)
         <campaign>\analysis\<source>\transcript.json   [{"start","end","text","words":[[t0,t1,"word"],...]}]
@@ -8,7 +14,7 @@ Writes  <campaign>\edit.json   (for reels\edit_viral.py)
 
 What it does that a plain trim doesn't:
 - cuts each clip on word boundaries into ~2 s beats that alternate two framings (hides the jump cuts);
-- **tightens the pace**: pauses longer than 0.45 s are cut down to a breath, and "um"/"uh" are cut out of the
+- with --tighten only: **tightens the pace**: pauses longer than 0.45 s are cut down to a breath, and "um"/"uh" are cut out of the
   audio. "like," "you know," "I mean," used as fillers are removed from the captions only (cutting them from the
   audio sounds choppy). --keep-pauses / --keep-fillers turn these off;
 - gives every beat its real word times, so captions light up exactly when each word is spoken;
@@ -199,9 +205,14 @@ def main():
         words = cache[source]
         clayout = c.get("layout", layout)                      # a clip may override layout and focus
         czooms = spec.get("zooms") or ZOOMS.get(clayout, ZOOMS["speaker"])
+        tighten = c.get("tighten", spec.get("tighten", "--tighten" in sys.argv))
+        if not tighten:                                  # one framing for the whole take: a zoom change reads as a cut
+            z0 = czooms[0][0]
+            czooms = [[z0, z0], [z0, z0]]
         cbase = dict(base, **({"focus": c["focus"]} if c.get("focus") else {}))
         beats, zi, saved = [], 0, 0.0
         for seg in c["segments"]:
+            first_beat = len(beats)
             if len(seg) == 2 and by_time(words, float(seg[0]), float(seg[1]), quiet=True) is None:
                 # a stretch with no words (a scream, a laugh): the picture and sound as they are, no caption
                 bt = {"src": source, "start": round(float(seg[0]), 2), "end": round(float(seg[1]), 2),
@@ -218,10 +229,18 @@ def main():
                 _, b = find(words, last, words[a][0] + 12, window=60.0)
             if b < a:
                 sys.exit(f"{c['id']}: end before start for {first!r}")
-            seg, s = beats_for(words, a, b, zi, source, czooms, c.get("keep_pauses", keep_p), keep_f, cbase)
+            seg_t = seg
+            seg, s = beats_for(words, a, b, zi, source, czooms, c.get("keep_pauses", keep_p) or not tighten,
+                               keep_f or not tighten, cbase)
+            if not tighten and len(seg_t) == 2:          # the whole stretch, talk or not, from start to end second
+                seg[0]["start"] = round(min(seg[0]["start"], float(seg_t[0])), 2)
+                seg[-1]["end"] = round(max(seg[-1]["end"], float(seg_t[1])), 2)
             beats += seg
             zi += len(seg)
             saved += s
+        if not tighten:
+            for bt in beats:
+                bt["seamless"] = True                    # no audio fade where one beat meets the next
         if c.get("mask_profanity", spec.get("mask_profanity")):
             for bt in beats:
                 if bt.get("text"):
@@ -229,7 +248,7 @@ def main():
                 if bt.get("words"):
                     bt["words"] = [[a, z, mask(x)] for a, z, x in bt["words"]]
         clip = {"id": c["id"], "hook": c["hook"], "hook_until": c.get("hook_until", 3.2), "layout": clayout,
-                "tags": c.get("tags", {}), "beats": beats}
+                "tags": c.get("tags", {}), "beats": beats, "continuous": not tighten}
         if spec.get("brand"):
             clip["brand"] = spec["brand"]
         for k in ("cam", "hook_y", "logo"):              # layout "stack" (streamer clips) and a brief's logo
