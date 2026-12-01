@@ -7,6 +7,8 @@ usage: post_api.py check [channel]          are the keys there, do they work, ho
        post_api.py status                   every approved post: waiting, due, posted, missed, blocked
        post_api.py run [--dry] [--grace 45] post what is due now; upload YouTube posts with their scheduled time
        post_api.py post <campaign> <post id> <instagram|youtube>    one approved post right now
+       post_api.py prepare <campaign> <post id>      upload an approved Instagram post now, unpublished (kept 24 h)
+       post_api.py publish-prepared <channel> <container id> [<campaign> <post id>]   publish a prepared one
 
 How it posts
   YouTube   uploaded as soon as it is approved, private with publishAt = the plan's time, so YouTube itself
@@ -167,6 +169,8 @@ def plan(folder: Path) -> list[dict]:
             sc = (scores.get(Path(p["file"]).stem) or {}).get("score")
             if done and done.get("status") in ("posted", "scheduled", "private"):   # private: uploaded, YouTube held it
                 it["state"] = done["status"]
+            elif done and done.get("status") == "prepared":
+                it["state"], it["block"] = "prepared", f"uploaded, waiting to publish: container {done.get('container_id')}"
             elif done and done.get("status") == "publishing":
                 it["state"], it["block"] = "blocked", "a publish was started and not confirmed: check the account before retrying"
             elif it["key"] not in approved:
@@ -207,6 +211,13 @@ def ig_account(channel: str, chan: dict) -> tuple[str, str]:
 
 
 def ig_post(it: dict) -> dict:
+    tok, uid, cid = ig_upload(it)
+    return ig_publish(it, tok, uid, cid)
+
+
+def ig_upload(it: dict) -> tuple[str, str, str]:
+    """Upload the clip as an unpublished Reels container and wait until Instagram has processed it. Instagram keeps
+    such a container for 24 hours; publishing it later needs only the token and its id."""
     p, clip = it["post"], it["clip"]
     tok, uid = ig_account(it["channel"], it["chan"])
     form = {"media_type": "REELS", "upload_type": "resumable", "caption": p.get("caption", ""), "access_token": tok}
@@ -239,7 +250,13 @@ def ig_post(it: dict) -> dict:
         time.sleep(0 if _test else 15)
     else:
         raise ApiError("Instagram was still processing the video after 10 minutes; nothing was published")
-    log_set(it["folder"], p["id"], "instagram", status="publishing", date=p["date"], time_ist=p["time"], file=p["file"])
+    return tok, uid, cid
+
+
+def ig_publish(it: dict | None, tok: str, uid: str, cid: str) -> dict:
+    if it:
+        p = it["post"]
+        log_set(it["folder"], p["id"], "instagram", status="publishing", date=p["date"], time_ist=p["time"], file=p["file"])
     m, _ = http("POST", f"{GRAPH}/{VER}/{uid}/media_publish", form={"creation_id": cid, "access_token": tok})
     link, _ = http("GET", f"{GRAPH}/{VER}/{m['id']}", params={"fields": "permalink", "access_token": tok})
     return {"status": "posted", "media_id": m["id"], "url": link.get("permalink"), "at": datetime.now(IST).isoformat(timespec="minutes")}
@@ -453,6 +470,39 @@ def main() -> int:
         return cmd_run(True, 45, status_only=True)
     if a[0] == "run":
         return cmd_run("--dry" in a, int(a[a.index("--grace") + 1]) if "--grace" in a else 45)
+    if a[0] == "prepare" and len(a) > 2:
+        # upload an approved Instagram post now as an unpublished container (kept 24 h by Instagram); a timer then
+        # publishes it with publish-prepared, which needs no clip file on the machine
+        it = next((x for x in plan(ROOT / "campaigns" / a[1]) if x["post"]["id"] == a[2] and x["platform"] == "instagram"), None)
+        if not it:
+            sys.exit("no such Instagram post in that plan")
+        if it["state"] != "waiting":
+            sys.exit(f"not preparing: {it['state']}" + (f" ({it['block']})" if it["block"] else ""))
+        try:
+            tok, uid, cid = ig_upload(it)
+        except ApiError as e:
+            print(f"FAILED  {show(it)}\n        {e}")
+            return 1
+        p = it["post"]
+        log_set(it["folder"], p["id"], "instagram", status="prepared", container_id=cid, date=p["date"], time_ist=p["time"],
+                file=p["file"], prepared_at=datetime.now(timezone.utc).isoformat(timespec="minutes"))
+        print(f"PREPARED  {it['folder'].name}/{p['id']} on instagram: container {cid} (publish within 24 h)")
+        return 0
+    if a[0] == "publish-prepared" and len(a) > 2:
+        # publish-prepared <channel> <container id> [<campaign> <post id>]
+        ch, cid = a[1], a[2]
+        try:
+            tok, uid = ig_account(ch, channels().get(ch, {}))
+            res = ig_publish(None, tok, uid, cid)
+        except ApiError as e:
+            print(f"FAILED  publish of container {cid} on @{ch}\n        {e}")
+            return 1
+        if len(a) > 4 and (ROOT / "campaigns" / a[3]).exists():
+            folder = ROOT / "campaigns" / a[3]
+            prev = {r.get("id"): r for r in log_rows(folder)}.get(a[4], {})
+            log_set(folder, a[4], "instagram", **{**{k: prev[k] for k in ("date", "time_ist", "file") if k in prev}, **res})
+        print(f"POSTED    container {cid} on @{ch}: {res.get('url')}  at {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
+        return 0
     if a[0] == "post" and len(a) > 3:
         it = next((x for x in plan(ROOT / "campaigns" / a[1]) if x["post"]["id"] == a[2] and x["platform"] == a[3]), None)
         if not it:
