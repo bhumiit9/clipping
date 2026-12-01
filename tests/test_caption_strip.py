@@ -76,6 +76,15 @@ class Strip(unittest.TestCase):
         fail, _ = finish.check_layout([char, on_it], ["instagram"])
         self.assertTrue(any("overlaps the page host" in f for f in fail), fail)
 
+    def test_finish_fails_two_texts_at_once(self):
+        hook = {"card": "hook", "box": [242, 1383, 848, 1464], "t": [0.0, 3.2]}
+        nxt = {"card": "host_intro", "box": [220, 1401, 891, 1450], "t": [3.2, 5.4]}
+        late = {"card": "host_intro", "box": [220, 1401, 891, 1450], "t": [3.1, 5.4]}
+        fail, _ = finish.check_layout([hook, nxt], ["instagram"])
+        self.assertEqual(fail, [])                                  # back to back: one line at a time
+        fail, _ = finish.check_layout([hook, late], ["instagram"])
+        self.assertTrue(any("over each other" in f for f in fail), fail)
+
     def test_finish_fails_text_on_face_or_game(self):
         face = {"card": "face", "protected": "face", "box": [61, 200, 1019, 760]}
         game = {"card": "game", "protected": "action", "box": [0, 892, 1080, 1500]}

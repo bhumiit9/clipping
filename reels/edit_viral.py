@@ -875,7 +875,9 @@ def build_clip(root, clip, tmp):
         inputs += ["-loop", "1", "-t", f"{total:.3f}", "-i", p]
     for k, (p, a, z, *en) in enumerate(ovs):
         px, py = OFFS.get(str(p), (0, 0))
-        when = en[0] if en and en[0] else f"between(t,{a:.3f},{z:.3f})"
+        # half-open [a, z): on the frame where one text ends and the next begins, only the next is on screen
+        # (between() includes both ends, which showed the outgoing and incoming lines stacked for a frame or two)
+        when = en[0] if en and en[0] else f"gte(t,{a:.3f})*lt(t,{z:.3f})"
         fc += f"[{last}][{k + first}:v]overlay={px}:{py}:enable='{when}'[o{k}];"
         last = f"o{k}"
     j = len(ovs) + first
@@ -956,7 +958,9 @@ def build_clip(root, clip, tmp):
         lay = json.loads(layout.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         lay = {}
-    lay[clip["id"]] = [{"card": Path(k).stem, "box": v} for k, v in BOXES.items() if str(tmp) in k]
+    shown = {str(q[0]): [round(float(q[1]), 3), round(float(q[2]), 3)] for q in list(ovs) + list(caps)}
+    lay[clip["id"]] = [{"card": Path(k).stem, "box": v, **({"t": shown[k]} if k in shown else {})}
+                       for k, v in BOXES.items() if str(tmp) in k]
     if clip.get("layout") == "stack" and clip.get("cam"):   # where the face and the action are: text must stay out
         sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
         g = stack_strip or stack_geometry(sw0, sh0, clip["cam"])

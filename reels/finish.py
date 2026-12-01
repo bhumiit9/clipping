@@ -127,6 +127,17 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
             if min(a[2], b[2]) - max(a[0], b[0]) > 2 and min(a[3], b[3]) - max(a[1], b[1]) > 2:
                 fail.add(f"{name} covers the {'facecam' if k['protected'] == 'face' else 'gameplay'} "
                          f"(y {max(a[1], b[1])}-{min(a[3], b[3])}): text belongs in the caption strip")
+    # two text cards on screen at the same time in the same place (e.g. the hook still fading while the host's
+    # line comes in): only one line of text is ever visible in one spot
+    texts = [c for c in cards if c.get("t") and not c.get("protected")
+             and re.sub(r"_\d+(_\d+)?$", "", c["card"]) not in ("strip", "blank", "cta", "host_idle", "host_talk")]
+    for i, c in enumerate(texts):
+        for d in texts[i + 1:]:
+            a, b = c["box"], d["box"]
+            t0, t1 = max(c["t"][0], d["t"][0]), min(c["t"][1], d["t"][1])
+            if t1 - t0 > 1e-3 and min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
+                fail.add(f"{c['card']} and {d['card']} are on screen over each other at {t0:.2f}-{t1:.2f} s: one line "
+                         "at a time")
     # the page host's character: no text card may touch it (the hook, captions and its own line sit beside it)
     hosts = [c for c in cards if re.sub(r"_\d+(_\d+)?$", "", c["card"]) in ("host_idle", "host_talk")]
     for c in cards:
