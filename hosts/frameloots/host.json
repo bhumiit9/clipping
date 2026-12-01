@@ -1,0 +1,11 @@
+{
+ "channel": "frameloots",
+ "name": "Loot",
+ "idle": "idle.png",
+ "talk": "talk.png",
+ "size": 150,
+ "signoff": "Follow @frameloots for more",
+ "accent": "#FFD60A",
+ "body": "#7B3FE4",
+ "tts_cmd": null
+}

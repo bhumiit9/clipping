@@ -67,6 +67,8 @@ YELLOW, WHITE = (255, 214, 10), (255, 255, 255)
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from fonts import emoji_native_size, font as find_font  # noqa: E402  (Windows, macOS or Linux fonts)
+import host  # noqa: E402  (the page's optional host character)
+HOST = {}            # campaign folder -> host.setup() (None when the campaign's rules.json leaves the host off)
 FONT = find_font("black")
 SFX = {  # made with ffmpeg's own generators, so there is no copyrighted audio in any clip; used only when a beat
     # asks for one. No "whoosh": the user doesn't want it on any clip (21 Nov 2026), so it was removed.
@@ -201,7 +203,7 @@ def stack_geometry(sw, sh, cam):
 LIT_STAR = "\x00"    # a literal "*" inside a caption word; "*word*" itself means highlight
 
 
-def rich(draw, y, text, size, base=WHITE, hi=YELLOW, stroke=8, max_w=W - 120):
+def rich(draw, y, text, size, base=WHITE, hi=YELLOW, stroke=8, max_w=W - 120, cx=W / 2):
     """Centred text, *word* highlighted, wrapped to max_w. Returns the y below it."""
     f = font(size)
     words, out, hi_on = [], [], False
@@ -219,7 +221,7 @@ def rich(draw, y, text, size, base=WHITE, hi=YELLOW, stroke=8, max_w=W - 120):
         lines.append(line)
     for ln in lines:
         total = text_w(draw, " ".join(x for x, _ in ln), f, size)
-        x = (W - total) / 2
+        x = cx - total / 2
         for j, (w, h) in enumerate(ln):
             txt = w + (" " if j < len(ln) - 1 else "")
             x = draw_text(draw, x, y, txt, f, size, hi if h else base, stroke)
@@ -238,19 +240,21 @@ CAP_BAND = (0, 1230, W, 1570)   # every caption card is cut to this same band (t
 SAFE_TOP, SAFE_BOTTOM, SAFE_RIGHT, SAFE_LEFT = int(H * 0.15), int(H * 0.78), int(W * 0.83), int(W * 0.06)
 CAP_MAX_W = 2 * (SAFE_RIGHT - W // 2)      # centred captions that stay left of the button column: 712 px
 CAP_Y = 1290
+CAP_W = [CAP_MAX_W, W / 2]   # this clip's caption width and centre: they move over when the page's host sits
+                             # beside the caption band
 
 
 def caption_card(draw, text, stroke=9):
     """Draw one caption card inside the safe area: at most CAP_MAX_W wide and ending above the apps' bottom block.
     A card that would need a third line gets a smaller size first, then moves up."""
     probe = ImageDraw.Draw(Image.new("RGBA", (W, H)))
-    max_w = CAP_MAX_W - 2 * stroke          # the outline adds `stroke` px on each side of the measured text
+    max_w = CAP_W[0] - 2 * stroke           # the outline adds `stroke` px on each side of the measured text
     for size in (78, 72, 66, 60):
         lines = round((rich(probe, 0, text, size, stroke=stroke, max_w=max_w)) / int(size * 1.15))
         if lines <= 2:
             break
     y = min(CAP_Y, SAFE_BOTTOM - lines * int(size * 1.15) - 8)
-    return rich(draw, max(CAP_BAND[1] + 6, y), text, size, stroke=stroke, max_w=max_w)
+    return rich(draw, max(CAP_BAND[1] + 6, y), text, size, stroke=stroke, max_w=max_w, cx=CAP_W[1])
 
 
 def overlay_png(path, fn, box=None):
@@ -531,9 +535,33 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
     return out, dur
 
 
+def host_protected(clip, frame, srcdir, beats, tmp):
+    """Where the page's host must not sit. hard: the facecam panel and the streamer's own cam inside the game
+    (never covered, by the host or by captions moved to make room for it). soft: the action and the hook."""
+    hard, soft = [], []
+    if BOXES.get(str(tmp / "hook.png")):
+        soft.append(tuple(BOXES[str(tmp / "hook.png")]))
+    if frame:
+        bx, by, bw, bh = frame[1]["screen"]
+        soft.append((bx, by, bx + bw, by + bh))
+    elif clip.get("layout") == "stack" and clip.get("cam"):
+        sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
+        g, cam = stack_geometry(sw0, sh0, clip["cam"]), clip["cam"]
+        hard.append(((W - g["cam_w"]) // 2, g["top"], (W + g["cam_w"]) // 2, g["seam"]))          # facecam panel
+        gy = g["seam"]
+        if not clip.get("blur_cam"):
+            hard.append((round(W * cam[0]) - 10, gy + round(g["game_h"] * cam[1]) - 10,          # in-game cam
+                         round(W * (cam[0] + cam[2])) + 10, gy + round(g["game_h"] * (cam[1] + cam[3])) + 10))
+        soft.append((int(W * 0.2), gy + int(g["game_h"] * 0.15), int(W * 0.8), gy + int(g["game_h"] * 0.85)))
+    else:
+        soft.append((int(W * 0.2), int(H * 0.25), int(W * 0.8), int(H * 0.72)))                  # the action
+    return {"hard": hard, "soft": soft}
+
+
 def build_clip(root, clip, tmp):
     beats = clip["beats"]
     srcdir = root / "source"
+    CAP_W[:] = [CAP_MAX_W, W / 2]
     frame = None
     if clip.get("frame") or clip.get("layout") == "setup":
         name = clip.get("frame", "setup_main")
@@ -583,6 +611,11 @@ def build_clip(root, clip, tmp):
         hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"), y=int(clip.get("hook_y", 310)))
     ovs.append((tmp / "hook.png", 0.0, hook_until))
     cta_secs = float(clip.get("cta_secs", 2.0)) if clip.get("cta") else 0.0
+    hplan = None
+    if HOST.get(str(root)):       # the page's host (rules.json "host": true): corner, lines, optional voice
+        hplan = host.overlays(HOST[str(root)], clip["id"], tmp, host_protected(clip, frame, srcdir, beats, tmp),
+                              total, cta_secs)
+        CAP_W[:] = host.caption_space(hplan["x"], hplan["corner"], CAP_MAX_W, hplan["hard"])
     if clip.get("brand"):
         overlay_png(tmp / "brand.png", lambda d, img: _pill(d, clip["brand"]))
         ovs.append((tmp / "brand.png", hook_until, total))
@@ -630,6 +663,12 @@ def build_clip(root, clip, tmp):
         im.save(lp)
         OFFS[str(lp)] = (int(lg.get("x", W - lw - 40)), int(lg.get("y", 240)))
         ovs.append((lp, 0.0, total + 1))
+    if hplan:
+        for p, a, z, en, (px, py) in hplan["ovs"]:
+            OFFS[str(p)] = (px, py)
+            iw, ih = Image.open(p).size
+            BOXES[str(p)] = [px, py, px + iw, py + ih]
+            ovs.append((p, a, z, en))
 
     inputs = ["-i", joined]
     fc, last, first = "", "0:v", 1
@@ -642,11 +681,12 @@ def build_clip(root, clip, tmp):
               f"[2:v]format=gbrp[gm];[gc][gm]blend=all_mode=multiply[gl];"
               f"[sv][1:v]overlay=0:0:format=gbrp[rm];[rm][gl]blend=all_mode=addition[base];")
         last, first = "base", 3
-    for p, _, _ in ovs:
+    for p, *_ in ovs:
         inputs += ["-loop", "1", "-t", f"{total:.3f}", "-i", p]
-    for k, (p, a, z) in enumerate(ovs):
+    for k, (p, a, z, *en) in enumerate(ovs):
         px, py = OFFS.get(str(p), (0, 0))
-        fc += f"[{last}][{k + first}:v]overlay={px}:{py}:enable='between(t,{a:.3f},{z:.3f})'[o{k}];"
+        when = en[0] if en and en[0] else f"between(t,{a:.3f},{z:.3f})"
+        fc += f"[{last}][{k + first}:v]overlay={px}:{py}:enable='{when}'[o{k}];"
         last = f"o{k}"
     j = len(ovs) + first
     if cap_track:
@@ -655,8 +695,16 @@ def build_clip(root, clip, tmp):
         last = "ocap"
         j += 1
     # sound effects on the cuts
-    sfx_inputs, amix = [], ["[0:a]volume=0.9[ga]"]
+    duck = "+".join(f"between(t,{a:.3f},{z:.3f})" for a, z in (hplan or {}).get("duck", []))
+    sfx_inputs = []
+    amix = [f"[0:a]volume='if({duck},0.3,0.9)':eval=frame[ga]" if duck else "[0:a]volume=0.9[ga]"]
     labels = ["[ga]"]
+    for wav, at in (hplan or {}).get("audio", []):      # the host's voice, game sound ducked under it
+        sfx_inputs += ["-i", wav]
+        ms = int(at * 1000)
+        amix.append(f"[{j}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms},volume=1.1[s{j}]")
+        labels.append(f"[s{j}]")
+        j += 1
     for i, b in enumerate(beats):
         name = b.get("sfx", "none")
         if name in SFX:
@@ -691,6 +739,16 @@ def build_clip(root, clip, tmp):
          root / "covers" / f"{clip['id']}.jpg"])
     on = f" on {frame[0].stem} (oled {oled:g})" if frame else ""
     print(f"made {out.name}: {total:.1f}s, {len(beats)} beats, {size:.1f} MB{on}")
+    used = root / "clips" / "host_used.json"          # learn.py compares clips with and without the host
+    try:
+        hu_all = json.loads(used.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        hu_all = {}
+    hu_all[clip["id"]] = {"host": bool(hplan), "voice": bool(hplan and hplan["voice"]),
+                          "corner": hplan["corner"] if hplan else None}
+    used.write_text(json.dumps(hu_all, indent=1), encoding="utf-8")
+    if hplan:
+        print(f"   host in the {hplan['corner']} corner, " + ("with voice (AI label needed)" if hplan["voice"] else "captions only"))
     by = "claude" if out.stat().st_size <= CHROME_UPLOAD_BYTES else "manual"
     if by == "manual":
         print("   over 10 MB: Claude in Chrome can't upload it, so this one is scheduled by hand (quality kept)")
@@ -747,6 +805,7 @@ def main():
         root = HERE.parent / "campaigns" / sys.argv[1]
     clips = json.loads((root / "edit.json").read_text(encoding="utf-8-sig"))
     assign_channel_frames(root, clips)
+    HOST[str(root)] = host.setup(root)
     want = sys.argv[2:]
     (root / "clips").mkdir(exist_ok=True)
     (root / "covers").mkdir(exist_ok=True)

@@ -45,6 +45,8 @@ campaigns/*
 # small images the web UI needs (only logo.svg today; svg isn't excluded)
 !web/*.png
 !web/*.jpg
+# the pages' host characters (reels/host.py make)
+!hosts/*/*.png
 
 # ---- frame data, previews and experiments
 /frames/*

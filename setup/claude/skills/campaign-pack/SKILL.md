@@ -137,6 +137,7 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      `edit.json`; set `"layout": "full"` only when the brief forbids frames or needs full-screen footage. The hook
      stays above the monitor for the whole clip. This keeps campaign and organic reels looking like one page.
      The rooms are stock photos, not the user's room: no "my setup" in captions. See CLAUDE.md → Frames.
+   **Page host (optional, off by default):** if `rules.json` has `"host": true` (only when `host_note` / the brief allows added edits and overlays), run `reels\host.py lines <slug>` first and rewrite each draft line in `plan\host_lines.json` into one short setup from the clip's own words (facts only, no spoilers), then remove `"draft"`. On campaign posts the host is captions-only.
 2. `reels\edit_viral.py <slug>`. It writes `clips\<id>.mp4` (top quality, no size limit; `clips\sizes.json` records each clip's size and whether Claude can upload
    it or the user schedules it by hand because it's over 10 MB)
    and `covers\<id>.jpg` (a real frame with the hook; no AI thumbnails).

@@ -174,6 +174,7 @@ def clip_features(channel: str) -> list[dict]:
             if v and v.get("per_1k") and v.get("min_payout") is not None:
                 need[p] = v["min_payout"] / v["per_1k"] * 1000
         scores = load(folder / "clips" / "scores.json", {})
+        hosted = load(folder / "clips" / "host_used.json", {})    # written by edit_viral.py for every render
         for post in load(folder / "plan" / "posts.json", []):
             cid = Path(post.get("file", "")).stem
             e = edits.get(cid, {})
@@ -190,6 +191,7 @@ def clip_features(channel: str) -> list[dict]:
                  "labels": any(b.get("label") for b in beats), "captions": any(b.get("text") for b in beats),
                  "tags": e.get("tags") or post.get("tags") or {}, "views_to_get_paid": need,
                  "score": (scores.get(cid) or {}).get("score"),
+                 "host": (hosted.get(cid) or {}).get("host", False), "host_voice": (hosted.get(cid) or {}).get("voice", False),
                  "urls": {pl: (sched.get((post.get("id"), pl)) or {}).get("url") for pl in post.get("platforms", [])},
                  "media_ids": [m for m in ((sched.get((post.get("id"), pl)) or {}).get("media_id")
                                            for pl in post.get("platforms", [])) if m]}
@@ -208,7 +210,9 @@ def clip_features(channel: str) -> list[dict]:
                               "layout": e.get("layout"), "frame": e.get("frame"),
                               "labels": any(b.get("label") for b in beats), "captions": any(b.get("text") for b in beats),
                               "tags": e.get("tags") or {}, "views_to_get_paid": need,
-                              "score": (scores.get(cid) or {}).get("score"), "urls": {}}
+                              "score": (scores.get(cid) or {}).get("score"),
+                              "host": (hosted.get(cid) or {}).get("host", False),
+                              "host_voice": (hosted.get(cid) or {}).get("voice", False), "urls": {}}
     have = {(f["clip"], f["date"]) for f in out}
     for plan in sorted((ROOT / "campaigns").glob("*.csv")):
         try:
@@ -235,7 +239,7 @@ def post_key(url: str | None) -> str:
 
 
 RECIPE_KEYS = ("campaign", "organic", "clip", "date", "time", "hook", "length_s", "beats", "cuts_per_10s", "layout",
-               "frame", "labels", "captions", "tags", "views_to_get_paid", "score")
+               "frame", "labels", "captions", "tags", "views_to_get_paid", "score", "host", "host_voice")
 CR_FIELDS = ("cr_status", "cr_views", "cr_earned", "cr_reason", "cr_checked_at")
 
 
@@ -385,6 +389,7 @@ def cmd_build(channel: str) -> None:
                    "length": bucket_len(length),
                    "cuts": None if f.get("cuts_per_10s") is None else ("static (under 2 per 10 s)" if f["cuts_per_10s"] < 2 else "2-5 per 10 s" if f["cuts_per_10s"] < 5 else "5+ per 10 s"),
                    "layout": f.get("layout"), "frame": f.get("frame"),
+                   "host": None if not f else ("on, voiced" if f.get("host_voice") else "on" if f.get("host") else "off"),
                    "labels": f.get("labels") if f else None, "captions on screen": f.get("captions") if f else None,
                    "post hour (IST)": None if hour is None else f"{hour:02d}:00",
                    "pre-publish score": None if f.get("score") is None else ("90+" if f["score"] >= 90 else "80-89" if f["score"] >= 80 else "70-79" if f["score"] >= 70 else "under 70"),

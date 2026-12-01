@@ -102,6 +102,31 @@ changed since approval, unscored or under the pass mark, and logs every post's l
   that the channel hasn't made. The shape of a hook is used, never anyone's words or footage.
   `reels\hook_shapes.md` is the standing list of shapes that fit clips.
 
+### Page host (`reels\host.py`, optional, off by default)
+
+A small branded character of the page's own (not the streamer's face or voice) sits in a corner of every clip,
+opens it with a one-line setup taken from the clip ("Watch what happens on this jump.") and closes it with the
+page's sign-off ("Follow @frameloots for more"). It adds original commentary and branding to clips, which helps
+when Instagram treats plain clips as unoriginal.
+
+- Per page: `host.py make <channel> --name Loot` draws the character into `hosts\<channel>\` (`idle.png`,
+  `talk.png`, `host.json` with the name, sign-off, colours). Replace the two PNGs with your own art any time.
+  @frameloots has one (Loot, a loot chest).
+- Per campaign: `"host": true` in `rules.json` turns it on (the template has `false`), and `"host_note"` holds what
+  the brief says about added edits, overlays, music or AI voices. Then `host.py lines <campaign>` drafts each
+  clip's setup line into `plan\host_lines.json`; rewrite the drafts, and `edit_viral.py` does the rest.
+- Placement: the character and its speech bubble go in the corner inside Instagram's caption and button safe
+  zones that covers none of the facecam, the streamer's in-game cam, the middle of the action or the hook. When no
+  corner is free (a full-screen crop, a stack that fills the screen) it takes the least-covered one and says so.
+  Captions move into the free width beside it; `finish.py` checks every card as usual.
+- Voice (pluggable): captions only by default. `host.py voice <campaign> --tts "<local command with {text} and
+  {out}>"` makes `host_audio\<clip>_intro.wav` and `_signoff.wav` with any text-to-speech program on this
+  computer, or drop recorded files there. They are mixed in (game sound ducked) only on organic posts with
+  `"host_voice": true` and no `ai_voice_banned`; campaign posts never get an added voice, and `check_plan.py`
+  asks for the AI label when one is used.
+- The brain: `clips\host_used.json` records each render, and `learn.py` adds a `host` feature (on / on, voiced /
+  off), so the playbook compares clips with and without the host on real results.
+
 ### Results brain (`reels\ig_results.py`)
 
 Reads every reel's results through the Instagram Graph API for each channel: views, reach, likes, comments, shares,
@@ -143,7 +168,7 @@ nothing public happens without your yes.
 |---|---|
 | Analysis | `hype_moments.py`, `analyze.py`, `transcribe.py`, `sound_events.py`, `judge.py`, `subs.py`, `gore_check.py`, `find_moments.py`, `twitch_moments.py`, `chat_peaks.py`, `chat_replay.py`, `audio_peaks.py`, `range_sheet.py`, `window_sheets.py` |
 | Footage | `fetch_windows.py`, `hls_window.py`, `av_offset.py`, `audio_offset.py`, `lipsync_check.py` |
-| Editing | `edit_viral.py`, `speech_edit.py`, `speaker.py`, `encode.py`, `make_photo_frame.py`, `make_covers.py`, `render.py` (older TV-frame style) |
+| Editing | `host.py`, `edit_viral.py`, `speech_edit.py`, `speaker.py`, `encode.py`, `make_photo_frame.py`, `make_covers.py`, `render.py` (older TV-frame style) |
 | Quality and plan | `predict.py`, `finish.py`, `check_plan.py`, `post_api.py`, `templates\plan_pdf_template.py`, `local_clip_server.py` |
 | Campaigns | `rank_campaigns.py`, `campaign_status.py`, `campaign.py` |
 | Learning | `learn.py`, `scout.py`, `retention.py`, `hook_shapes.md` |

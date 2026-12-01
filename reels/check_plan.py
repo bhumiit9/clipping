@@ -95,6 +95,17 @@ def check_post(p: dict, rules: dict, root: Path) -> list[tuple[str, str]]:
             warn(f'violent wording "{word}": safer to rephrase (Instagram limits violent content)')
 
     voiced = (root / p["file"]).with_suffix(".voiced").exists()   # voice.py mix leaves this marker
+    hosted = (json.loads((root / "clips" / "host_used.json").read_text(encoding="utf-8"))
+              if (root / "clips" / "host_used.json").exists() else {}).get(Path(p["file"]).stem, {})
+    if hosted.get("voice"):            # the page host's text-to-speech voice is an added AI voice
+        if not p.get("organic"):
+            fail("campaign post with the host's voice: added voices are for organic posts only; host.py keeps "
+                 "campaign hosts captions-only, so re-render this clip")
+        elif rules.get("ai_voice_banned"):
+            fail("the host's voice is an AI voice and rules.json sets ai_voice_banned")
+        else:
+            warn("host voice (text-to-speech): turn on the AI label when scheduling (Instagram: AI info / Add AI "
+                 "label; YouTube: Altered or synthetic content = Yes)")
     if p.get("organic"):
         if voiced and not p.get("ai_voice") and not p.get("own_recording"):
             fail('clip has a voice mixed in: set "ai_voice": true (cloned) or "own_recording": true (your recording)')

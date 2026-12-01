@@ -49,7 +49,7 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   no real people, brand or game characters. Rules and how to run: `aigen\README.md`.
 
 ## Scripts (reels\)
-analyze.py · subs.py · gore_check.py · hype_moments.py (streams: ranks moments by loudness jumps and chat-speed bursts, drops those that need backstory, writes a 20-45 s stack-layout clips spec for speech_edit.py; works on footage files, with chat as a sidecar + offset) · find_moments.py (ranks moments; with a transcript, talking footage is ranked from the words: whole sentences, opening line, stands alone, finished ending, and the channel's priors.json from learn.py's wording audit; otherwise hook, retention, payoff, visible change, loop,
+analyze.py · subs.py · gore_check.py · host.py (the page's optional host: a small branded character of ours in a safe corner that opens each clip with a one-line setup and closes with the page's sign-off; off unless rules.json "host": true; `make`, `lines`, `voice`, `status`) · hype_moments.py (streams: ranks moments by loudness jumps and chat-speed bursts, drops those that need backstory, writes a 20-45 s stack-layout clips spec for speech_edit.py; works on footage files, with chat as a sidecar + offset) · find_moments.py (ranks moments; with a transcript, talking footage is ranked from the words: whole sentences, opening line, stands alone, finished ending, and the channel's priors.json from learn.py's wording audit; otherwise hook, retention, payoff, visible change, loop,
 brightness, YouTube replay heatmap) · edit_viral.py (beats: cuts, zooms, word captions, end card; no whoosh; top quality, no size limit) ·
 make_photo_frame.py (builds the desk frames in frames\ from the real desk photos) · speech_edit.py + speaker.py + transcribe.py (talking footage: word-timed captions, pause/um trimming,
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old
@@ -77,6 +77,11 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   must carry the AI label on Instagram and YouTube. Never upload or share `likeness\`.
 - Text stays clear of the apps' own buttons and caption block: captions are at most 712 px wide and end above
   y=1497 (`edit_viral.py` does this; `finish.py` checks every card). Don't override it with wider or lower text.
+- Page host (`reels\host.py`): off unless the campaign's rules.json sets `"host": true`; read `host_note` and the
+  brief first (some ban added edits, overlays, music or AI voices). The host is our own character, never a
+  streamer's face or voice. On campaign posts it is captions-only; a host voice only on organic posts with
+  `"host_voice": true` and no `ai_voice_banned`, and then with the AI label. Its setup lines state only what
+  happens in the clip.
 - No whoosh or other transition sound on cuts, in any clip, reel or short.
 - Lip sync must be exact. YouTube windows are cut with `reels\hls_window.py` (fetch_windows.py does it), never
   yt-dlp `--download-sections`: with YouTube's separate video/audio streams that left the picture up to 6 s behind
