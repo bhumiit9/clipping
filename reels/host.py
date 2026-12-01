@@ -20,10 +20,13 @@ the page's default applies: hosts\<channel>\host.json "default_on" (true for all
 Cammy; Instagram had cut @clipscartell's reach for unoriginal content). A brief that forbids added edits or
 overlays gets an explicit "host": false, which always wins.
 The host follows the page: hosts\<rules.json channel>\host.json. edit_viral.py then, for every clip:
-  - puts the character (150 px) and its speech bubble in the corner and spot inside the apps' safe zones that
-    cover none of the facecam, the in-game cam, the middle of the action or the hook (or the least of them, with
-    a warning); the bubble never sits on the caption row, and the captions narrow when the character is beside it;
-  - shows the setup line in a speech bubble for the first ~3 s and the page's sign-off for the last ~2 s
+  - with the caption strip (the default since 1 Dec 2026: stack, full and wide layouts) puts the character small
+    (116 px) at the strip's left end for the whole clip and its lines as strip text in the page's accent colour:
+    the setup line right after the hook, the sign-off at the end. Nothing of the host is on the face, the game or
+    the picture. Desk-frame clips and the old big-caption style keep the corner character with a speech bubble,
+    placed where it covers none of the facecam, the in-game cam, the action or the hook (or the least of them,
+    with a warning);
+  - shows the setup line for ~3 s and the page's sign-off (the same in every video) for the last ~2 s
     (no sign-off when rules.json has "host_signoff": false or the clip's line has "signoff": "", for briefs
     that limit on-screen text to their own lines),
     with the mouth moving while the host "talks";
@@ -385,9 +388,109 @@ def duration(p: Path) -> float | None:
         return None
 
 
-def overlays(h: dict, clip_id: str, tmp: Path, protected: dict, total: float, cta_secs: float) -> dict:
+def strip_space(default: int) -> list:
+    """[width, centre x] of the strip's text area when the host sits at the strip's left end."""
+    a = SAFE_LEFT + STRIP_SIZE + GAP
+    return [min(default, SAFE_RIGHT - a), (a + SAFE_RIGHT) / 2]
+
+
+STRIP_SIZE = 116                  # the character's size inside the 132 px caption strip
+
+
+def strip_line_png(path: Path, text: str, accent: str, box: tuple) -> tuple[int, int]:
+    """The host's line as text in the strip, right of the character, in the page's accent colour with an outline:
+    one line at up to 42 px, else two lines. Returns the card's top-left corner (the card is the text area)."""
+    fpath = find_font("black")
+    w_area = strip_space(10 ** 6)[0]
+    x0 = SAFE_LEFT + STRIP_SIZE + GAP
+    probe = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+
+    def fnt(sz):
+        return ImageFont.truetype(fpath, sz) if fpath else ImageFont.load_default()
+    lines, size = [text], 42
+    while size > 32 and probe.textlength(text, font=fnt(size)) > w_area - 12:
+        size -= 2
+    if probe.textlength(text, font=fnt(size)) > w_area - 12:          # two lines
+        size, words, lines, cur = 36, text.split(), [], ""
+        for wd in words:
+            t = (cur + " " + wd).strip()
+            if cur and probe.textlength(t, font=fnt(size)) > w_area - 12:
+                lines.append(cur)
+                cur = wd
+            else:
+                cur = t
+        lines.append(cur)
+        while size > 28 and max(probe.textlength(x, font=fnt(size)) for x in lines) > w_area - 12:
+            size -= 2
+    bh = box[3] - box[1]
+    im = Image.new("RGBA", (w_area, bh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    lh = int(size * 1.18)
+    y = (bh - lh * len(lines)) // 2
+    for k, line in enumerate(lines[:2]):
+        tw = probe.textlength(line, font=fnt(size))
+        d.text(((w_area - tw) / 2, y + k * lh), line, font=fnt(size), fill=rgb(accent), stroke_width=4,
+               stroke_fill=(0, 0, 0))
+    bb = im.getbbox() or (0, 0, 2, 2)
+    im.crop(bb).save(path)
+    return (x0 + bb[0], box[1] + bb[1])
+
+
+def strip_overlays(h: dict, clip_id: str, tmp: Path, total: float, cta_secs: float, box: tuple,
+                   after: float) -> dict:
+    """The host inside the caption strip (default since 1 Dec 2026): the character small at the strip's left end for
+    the whole clip, its setup line as strip text right after the hook, the sign-off as strip text at the end. Nothing
+    of the host is on the face, the game or the picture."""
+    cfg, folder = h["cfg"], h["folder"]
+    line = h["lines"].get(clip_id)
+    if not line:
+        sys.exit(f"host on, but plan\\host_lines.json has no line for {clip_id}: run host.py lines <campaign>")
+    if line.get("draft"):
+        print(f"   host line for {clip_id} is still the draft: \"{line['intro']}\"")
+    size = STRIP_SIZE
+    x, y = SAFE_LEFT, box[1] + (box[3] - box[1] - size) // 2
+    idle, talk = tmp / "host_idle.png", tmp / "host_talk.png"
+    Image.open(folder / cfg.get("idle", "idle.png")).convert("RGBA").resize((size, size), Image.LANCZOS).save(idle)
+    Image.open(folder / cfg.get("talk", "talk.png")).convert("RGBA").resize((size, size), Image.LANCZOS).save(talk)
+    voice = h["voice"]
+    adir = h["root"] / "host_audio"
+    wi, ws = adir / f"{clip_id}_intro.wav", adir / f"{clip_id}_signoff.wav"
+    di = duration(wi) if voice else None
+    ds = duration(ws) if voice else None
+    t_in = di or min(3.4, max(2.2, 0.36 * len(line["intro"].split())))
+    a0, a1 = after, min(total - cta_secs, after + t_in)
+    t_out = ds or 1.8
+    out_end = total - cta_secs
+    out_start = max(a1 + 0.5, out_end - t_out)
+    sign = h.get("signoff", True) and line.get("signoff", cfg.get("signoff", "Follow for more"))
+    page_sign = cfg.get("signoff")
+    if sign and page_sign and sign != page_sign:
+        print(f"   host sign-off for {clip_id} differs from the page's (\"{page_sign}\"): the same sign-off in every "
+              "video is what makes it recognisable")
+    accent = cfg.get("accent", "#FFD60A")
+    bi, bs = tmp / "host_intro.png", tmp / "host_signoff.png"
+    pi = strip_line_png(bi, line["intro"], accent, box)
+    ps = strip_line_png(bs, sign, accent, box) if sign else None
+    if not sign or out_start >= out_end:
+        sign, ds, out_start, out_end = None, None, total + 1, total + 1
+    mouth = "lt(mod(t,0.3),0.15)"
+    talking = f"(between(t,{a0:.3f},{a1:.3f})+between(t,{out_start:.3f},{out_end:.3f}))"
+    ovs = [(idle, 0.0, total + 1, f"not({talking}*{mouth})", (x, y)),
+           (talk, 0.0, total + 1, f"{talking}*{mouth}", (x, y)),
+           (bi, a0, a1, None, pi)] + ([(bs, out_start, out_end, None, ps)] if sign else [])
+    audio = [(wi, a0)] if di else []
+    audio += [(ws, out_start)] if ds else []
+    duck = ([(a0, a0 + di)] if di else []) + ([(out_start, out_start + ds)] if ds else [])
+    return {"ovs": ovs, "audio": audio, "duck": duck, "corner": "strip", "x": x, "y": y, "voice": bool(audio),
+            "bubble": "strip", "hard": [], "strip_free": a1}
+
+
+def overlays(h: dict, clip_id: str, tmp: Path, protected: dict, total: float, cta_secs: float,
+             strip: tuple | None = None, after: float = 0.0) -> dict:
     """The host's overlays and sound for one clip: {"ovs": [(png, t0, t1, enable expr or None, (x, y))],
     "audio": [(wav, start s)], "duck": [(t0, t1)], "corner", "x", "y", "voice"}."""
+    if strip:
+        return strip_overlays(h, clip_id, tmp, total, cta_secs, strip, after)
     cfg, folder = h["cfg"], h["folder"]
     line = h["lines"].get(clip_id)
     if not line:

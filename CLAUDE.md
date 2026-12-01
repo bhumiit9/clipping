@@ -49,7 +49,7 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   no real people, brand or game characters. Rules and how to run: `aigen\README.md`.
 
 ## Scripts (reels\)
-analyze.py · subs.py · gore_check.py · host.py (the page's optional host: a small branded character of ours in a safe corner that opens each clip with a one-line setup and closes with the page's sign-off; off unless rules.json "host": true; `make`, `lines`, `voice`, `status`) · hype_moments.py (streams, no video analysis: ranks moments by loud mic spikes, chat-speed bursts and hook words in the transcript ("no way", laughter, shouts); drops those that need backstory; each clip is one continuous 20-45 s stretch starting a few seconds before the action and ending right after the reaction (a cold open only with --cold-open); writes a stack-layout clips spec for speech_edit.py; works on footage files, with chat as a sidecar + offset) · find_moments.py (ranks moments; with a transcript, talking footage is ranked from the words: whole sentences, opening line, stands alone, finished ending, and the channel's priors.json from learn.py's wording audit; otherwise hook, retention, payoff, visible change, loop,
+analyze.py · subs.py · gore_check.py · host.py (the page's optional host: a small branded character of ours in the caption strip (a safe corner on desk-frame clips) that opens each clip with a one-line setup and closes with the page's sign-off; off unless rules.json "host": true; `make`, `lines`, `voice`, `status`) · hype_moments.py (streams, no video analysis: ranks moments by loud mic spikes, chat-speed bursts and hook words in the transcript ("no way", laughter, shouts, stretched words, "what?!", "bro"/"chat" call-outs, the campaign's `hook_names`); moments where two signals agree rank first; drops those that need backstory; each clip is one continuous 20-45 s stretch starting a few seconds before the action and ending right after the reaction (a cold open only with --cold-open); writes a stack-layout clips spec for speech_edit.py; works on footage files, with chat as a sidecar + offset) · find_moments.py (ranks moments; with a transcript, talking footage is ranked from the words: whole sentences, opening line, stands alone, finished ending, and the channel's priors.json from learn.py's wording audit; otherwise hook, retention, payoff, visible change, loop,
 brightness, YouTube replay heatmap) · edit_viral.py (beats: cuts, zooms, word captions, end card; no whoosh; top quality, no size limit) ·
 make_photo_frame.py (builds the desk frames in frames\ from the real desk photos) · speech_edit.py + speaker.py + transcribe.py (talking footage: word-timed captions over one continuous take; pause/um trimming only with --tighten,
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old
@@ -79,9 +79,11 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   y=1497 (`edit_viral.py` does this; `finish.py` checks every card). Don't override it with wider or lower text.
 - **Captions never cover the creator's face or the gameplay** (the user's call, 1 Dec 2026): by default they sit in
   their own solid strip, small (about 46 px), one line of 2-4 words with an outline. On stack clips the strip is
-  between the facecam and the game (the facecam panel shrinks to make room) and the hook sits there for its first
-  seconds; on other layouts a bar along the bottom above the apps' caption block. `finish.py` fails any text on
-  the facecam panel or the game frame. If there is no clear space, use fewer captions rather than covering the
+  between the facecam and the game (the facecam panel shrinks to make room); on full and wide layouts a bar along
+  the bottom above the apps' caption block, with the picture ending right above it. The hook sits in the strip for
+  its first seconds (at most four words, unless the brief sets the text) and the page host sits in the strip too:
+  small, at its left end, its line right after the hook. `finish.py` fails any text on the facecam panel, the game
+  frame or the picture; no violent word is ever shown on screen (`edit_viral.py` drops that caption). If there is no clear space, use fewer captions rather than covering the
   picture. Desk-frame clips keep their captions below the monitor; `"caption_style": "big"` brings back the old
   big cards only when a campaign asks.
 - Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and

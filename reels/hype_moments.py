@@ -16,6 +16,10 @@ usage: hype_moments.py <campaign> [options]
                          to check it by eye; none = no facecam.
   --floor 0.5            drop moments whose hype is under this share of the best one (0 = keep all)
   --keep-context         keep moments that need backstory (they stay flagged)
+  --min-signals 1        drop moments where fewer signals fired (2 = only where audio, chat and hook words agree
+                         at least two ways). Either way, moments with two or more signals rank first.
+  --names "A,B"          names that count as hook words when said (characters, missions, places), on top of
+                         rules.json "hook_names" (e.g. GTA 6: Lucia, Jason, Vice City, Leonida)
   --cold-open            open each clip on a 1-2 s teaser of its payoff, then the build-up (a jump cut; off by
                          default: clips are one continuous take unless a campaign asks for this)
   --tighten              the clip spec asks speech_edit.py to cut pauses and ums (jump cuts; off by default)
@@ -32,10 +36,13 @@ cuts, word captions and the backstory check).
    chat   messages per second against the stream's own chat speed over the surrounding 5 minutes (4x = full
           score), moved back by --chat-lag.
    words  hook words in the transcript: "no way", "oh my god", "let's go", "what the", "are you kidding", laughter
-          ("ha ha", "lol"), shouted ALL-CAPS words and exclamation marks. Cheap: no video is analysed at all.
+          ("ha ha", "lol"), shouted ALL-CAPS words, exclamation marks, stretched words ("noooo", "bruhhh"), a
+          "what?!" on its own, "bro" / "chat" called out at the start of a sentence, and the campaign's names
+          (rules.json "hook_names" / --names: characters, missions, places). Cheap: no video is analysed at all.
    hype = 0.45 audio + 0.35 chat + 0.20 words with a chat replay, else 0.70 audio + 0.30 words (renormalised).
 2. Candidates: the hype curve's peaks, at least 20 s apart (nearby spikes merge into one), each listing which
-   signals fired around it. Each becomes the payoff of a 20-45 s clip cut on whole sentences that ENDS RIGHT AFTER
+   signals fired around it. Peaks where two or more signals agree rank ahead of single-signal ones (a loud
+   noise alone is often a gunshot or music, not a reaction). Each becomes the payoff of a 20-45 s clip cut on whole sentences that ENDS RIGHT AFTER
    THE REACTION: within a few seconds of the hype falling back under half its peak. Every start sentence in range
    is tried; the best window is kept. By default each clip is ONE CONTINUOUS STRETCH of the source, starting a few
    seconds before the action and ending right after the reaction: no cuts inside it at all.
@@ -58,7 +65,8 @@ cuts, word captions and the backstory check).
                                        below) when a facecam is found, else "speaker"; segments in seconds:
                                        the cold open, then the clip on its sentence boundaries; word captions
                                        come from speech_edit.py. Hooks are
-                                       left blank ("hook_idea" holds the opening line): write them, facts only.
+                                       left blank ("hook_idea" holds the opening line): write them, facts
+                                       only, at most four words (they sit on one line of the caption strip).
    Then: speech_edit.py <campaign> [--spec <file>] -> edit_viral.py -> predict.py -> finish.py, as for any clip.
    Captions and hooks stay in the safe zone through edit_viral.py and finish.py (CLAUDE.md).
 These are signals from the footage, not predictions: watch every pick before it ships.
@@ -96,6 +104,9 @@ HOOK_PHRASES = re.compile(
     r"^(no way|oh my god|oh my gosh|omg|let'?s go+|what the|holy|oh no|no no|are you kidding|you'?re kidding|"
     r"i can'?t believe|unbelievable|insane|crazy|wait wait|bro what|yo+ what|wow|clutch|get out)\b", re.I)
 LAUGH = {"ha", "haha", "hahaha", "hahahaha", "lol", "lmao", "lmfao", "hehe"}
+CALLOUT = {"bro", "broo", "brooo", "bruh", "bruhh", "chat", "yo"}
+STRETCHED = re.compile(r"([a-z])\1\1")          # "noooo", "ahhh", "bruhhh": a word dragged out loud
+NAMES: list[str] = []                              # rules.json "hook_names" + --names, lower case
 W_AUDIO, W_CHAT, W_WORDS = 0.45, 0.35, 0.20      # how the three signals combine (renormalised without chat)
 TEASER = (1.0, 2.2)                               # the cold open: seconds of the reaction shown first
 TAIL = 3.0                                        # end at most this long after the reaction has died down
@@ -211,6 +222,16 @@ def words_curve(words: list[tuple], n: int) -> np.ndarray:
             raw[s] += 0.6
         if low in LAUGH:
             raw[s] += 0.35
+        elif STRETCHED.search(low) and low not in ("www",):
+            raw[s] += 0.3
+        sent_start = k == 0 or re.search(r"[.!?]$", toks[k - 1][2] or "")
+        if low in CALLOUT and (sent_start or re.search(r"[!?,]$", orig)):
+            raw[s] += 0.3
+        if low == "what" and re.search(r"[!?]", orig) and (sent_start or k + 1 >= len(toks)
+                                                         or re.search(r"[.!?]$", orig)):
+            raw[s] += 0.4
+        if any(phrase.startswith(nm) for nm in NAMES):
+            raw[s] += 0.25
         if "!" in orig:
             raw[s] += 0.25
         core = re.sub(r"[^A-Za-z]", "", orig)
@@ -480,6 +501,12 @@ def main() -> None:
         return a[a.index(k) + 1] if k in a and a.index(k) + 1 < len(a) else d
 
     root = campaign.resolve(a[0])
+    try:
+        rules = json.loads((root / "rules.json").read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001
+        rules = {}
+    NAMES[:] = [x.strip().lower() for x in list(rules.get("hook_names") or []) + opt("--names", "").split(",")
+                if x.strip()]
     lo, hi, top = float(opt("--min", 20)), float(opt("--max", 45)), int(opt("--top", 8))
     want = set(opt("--sources", "").split(",")) - {""}
     srcs = [p for p in sorted((root / "source").glob("*.mp4")) if not want or p.stem in want]
@@ -543,7 +570,10 @@ def main() -> None:
                     alts.append(w)
             if alts:
                 found.append(sorted(alts, key=lambda w: -w["score"]))
-    found.sort(key=lambda alts: -alts[0]["score"])
+    # two or more signals agreeing (loud + chat, loud + hook words, ...) rank ahead of a single one
+    min_sig = int(opt("--min-signals", 1))
+    found = [alts for alts in found if len(alts[0].get("signals") or []) >= min_sig]
+    found.sort(key=lambda alts: (len(alts[0].get("signals") or []) < 2, -alts[0]["score"]))
     keep_ctx = "--keep-context" in a
     floor = float(opt("--floor", 0.5)) * max((alts[0]["hype"] for alts in found), default=0)
     picked, dropped = [], []
@@ -574,8 +604,11 @@ def main() -> None:
             sig += f" · opens on \"{m['teaser']['text'][:40]}\""
         return (f"| {m.get('rank', '-')} | {m['score']:.2f} | {m['source']} | {m['start']:.1f}-{m['end']:.1f} ({m['length']:g} s) "
                 f"| {sig} · peak {m['peak_s']:g} s{' (late)' if m['payoff_late'] else ''} | {m['backstory']:.2f} "
+                f"| {'+'.join(m.get('signals') or []) or '-'} "
+                f"| {'needs backstory' if m['needs_context'] else 'gets it in 1 s'} "
                 f"| \"{m['opening'][:70]}\" | {'; '.join(m['context_notes'] + m['notes'])} |")
-    hdr = ["| # | score | source | window | hype | backstory | opens on | notes |", "|---|---|---|---|---|---|---|---|"]
+    hdr = ["| # | score | source | window | hype | backstory | signals | stranger test | opens on | notes |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
     md = [f"# Hype moments ({lo:g}-{hi:g} s)", "", *hdr, *map(row, picked), "",
           f"## Dropped: a stranger would need backstory, or no payoff to open on ({len(dropped)})", "", *hdr,
           *map(row, dropped)]

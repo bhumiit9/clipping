@@ -55,6 +55,35 @@ class Placement(unittest.TestCase):
         self.assertTrue(lo >= small[2] or hi <= small[0])             # ... and of the small cam
         self.assertGreater(width, 300)
 
+    def test_host_in_the_caption_strip(self):
+        # the default since 1 Dec 2026: character and lines inside the strip, the line right after the hook
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            folder = tmp / "page"
+            folder.mkdir()
+            host.draw_character(folder / "idle.png", style="mic")
+            host.draw_character(folder / "talk.png", style="mic", talking=True)
+            h = {"cfg": {"name": "Echo", "accent": "#FF3D7F", "signoff": "Follow for more"}, "folder": folder,
+                 "lines": {"c1": {"intro": "how is Kameron Marlowe not bigger??", "signoff": "Follow for more"}},
+                 "voice": False, "root": tmp, "signoff": True}
+            strip = (0, 1356, 1080, 1488)
+            plan = host.overlays(h, "c1", tmp, {}, 20.0, 0.0, strip=strip, after=2.5)
+            self.assertEqual(plan["corner"], "strip")
+            self.assertGreater(plan["strip_free"], 2.5)
+            for png, t0, t1, _en, (x, y) in plan["ovs"]:
+                from PIL import Image
+                w, hh = Image.open(png).size
+                self.assertGreaterEqual(y, strip[1])
+                self.assertLessEqual(y + hh, strip[3])
+                self.assertLessEqual(x + w, host.SAFE_RIGHT)
+                if "intro" in png.name:
+                    self.assertGreaterEqual(t0, 2.5)                     # after the hook, not over it
+                    self.assertGreater(x, plan["x"] + host.STRIP_SIZE)   # beside the character, not on it
+            width, cx = host.strip_space(712)
+            self.assertGreaterEqual(cx - width / 2, plan["x"] + host.STRIP_SIZE)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_top_corner_keeps_centred_captions(self):
         self.assertEqual(host.caption_space(70, "top-left", 712, []), [712, host.W / 2])
 

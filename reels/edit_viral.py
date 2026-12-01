@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -238,7 +239,8 @@ def rich(draw, y, text, size, base=WHITE, hi=YELLOW, stroke=8, max_w=W - 120, cx
 OFFS = {}            # overlay file -> (x, y) where it sits on the 1080x1920 canvas
 BOXES = {}           # overlay file -> (x0, y0, x1, y1) of what is actually drawn on it (for the safe-zone check)
 CAP_BAND = (0, 1230, W, 1570)   # every caption card is cut to this same band (the caption track needs one size)
-STRIP_H = 132                   # the caption strip: a solid bar that holds the captions (and, on stack, the hook)
+STRIP_H = 132                   # the caption strip: a solid bar that holds the captions, the hook and the page's host
+BAR_Y = 1356                    # full / wide layouts: the strip's top (it ends at 1488, above the apps' caption block)
 CAP_STYLE = ["strip"]           # this clip's captions: "strip" (default since 1 Dec 2026: small, one line, in their
 CAP_BOX = [CAP_BAND]            #   own bar, never on the face or the action) or "big" (the old big centred cards)
 
@@ -265,6 +267,16 @@ def strip_caption(draw, text, stroke=5):
         size -= 2
     y = y0 + (y1 - y0 - int(size * 1.15)) // 2
     return rich(draw, y, text, size, stroke=stroke, max_w=10 ** 6, cx=CAP_W[1])
+
+
+def strip_hook(draw, sy, hook):
+    """The hook inside the strip: one line at 44 px when it fits the free width, else two lines at 38 px."""
+    probe = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    max_w = CAP_W[0] - 10
+    size = 44 if text_w(probe, hook.replace("*", ""), font(44), 44) <= max_w else 38
+    lines = round(rich(probe, 0, hook, size, stroke=5, max_w=max_w) / int(size * 1.15))
+    y = sy + (STRIP_H - lines * int(size * 1.15)) // 2
+    return rich(draw, y, hook, size, stroke=5, max_w=max_w, cx=CAP_W[1])
 
 
 def caption_card(draw, text, stroke=9):
@@ -335,6 +347,9 @@ def caption_pngs(tmp, key, text, dur):
 
 
 CAPTION_DROP = {"um", "uh", "umm", "uhh", "erm", "hmm"}
+VIOLENT_CAPTION = {"kill", "kills", "killed", "killing", "murder", "dead", "death", "blood", "bloody", "shoot",
+                   "shooting", "shot", "headshot", "execute", "execution", "massacre", "gore", "stab", "slaughter",
+                   "violent", "violence", "gun", "guns"}
 
 
 def timed_caption_pngs(tmp, key, words, start, speed, dur):
@@ -356,6 +371,8 @@ def timed_caption_pngs(tmp, key, words, start, speed, dur):
             cur = []
     if cur:
         phrases.append(cur)
+    # no violent wording on screen (CLAUDE.md): a phrase with such a word gets no caption card; the sound stays
+    phrases = [ph for ph in phrases if not any(re.sub(r"[^a-z]", "", x[2].lower()) in VIOLENT_CAPTION for x in ph)]
     flat = [(pi, wi) for pi, ph in enumerate(phrases) for wi in range(len(ph))]
     out = []
     for n, (pi, wi) in enumerate(flat):
@@ -519,6 +536,20 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
               + (f"[g2]crop={bw}:{bh2}:{bx}:{by},boxblur=24:4[gb];[g1][gb]overlay={bx}:{by}[game];"
                  if beat.get("blur_cam") else "[g1]null[game];[g2]nullsink;") +
               f"[bg][top]overlay={(W - cwd) // 2}:{y0}[t1];[t1][game]overlay=0:{g['game_y']}[v]")
+    elif layout == "full" and beat.get("_strip_y"):
+        # caption strip (default): the picture fills the screen down to the strip and stops there, so the hook,
+        # the captions and the page's host sit in the strip and never on the picture; under the strip (the apps'
+        # caption block) a blurred, darkened copy of the same shot
+        ph = int(beat["_strip_y"])
+        cw = min(sw, round(sh * W / ph))
+        chh = min(sh, round(cw * ph / W))
+        cx = max(0, min(sw - cw, round(sw * fx - cw / 2)))
+        cy = max(0, min(sh - chh, round(sh * fy - chh / 2)))
+        vf = (f"[0:v]{pre},split[a][b];"
+              f"[a]crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=270:480,boxblur=12:2,eq=brightness=-0.22,"
+              f"scale={W}:{H},setsar=1[bg];"
+              f"[b]crop={cw}:{chh}:{cx}:{cy},scale={W}:{ph}:flags=lanczos,{zoom}:s={W}x{ph},setsar=1[fg];"
+              f"[bg][fg]overlay=0:0[v]")
     elif layout == "full":
         cw = min(sw, round(sh * 9 / 16))
         cx = max(0, min(sw - cw, round(sw * fx - cw / 2)))
@@ -526,11 +557,13 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
     else:  # wide: square crop of the action over a blurred, darkened copy of the same shot
         side = min(sw, sh)
         cx = max(0, min(sw - side, round(sw * fx - side / 2)))
+        # caption strip (default): the square sits right above the strip instead of in the middle
+        sq_y = int(beat["_strip_y"]) - W if beat.get("_strip_y") else (H - W) // 2 - 40
         vf = (f"[0:v]{pre},split[a][b];"
               f"[a]crop={round(sh * 9 / 16)}:{sh},scale=270:480,boxblur=12:2,eq=brightness=-0.18,"
               f"scale={W}:{H},setsar=1[bg];"
               f"[b]crop={side}:{side}:{cx}:0,scale={W}:{W}:flags=lanczos,{zoom}:s={W}x{W},setsar=1[fg];"
-              f"[bg][fg]overlay=0:{(H - W) // 2 - 40}[v]")
+              f"[bg][fg]overlay=0:{sq_y}[v]")
     if beat.get("flash"):
         vf = vf[:-3] + ",fade=t=in:st=0:d=0.15:color=white[v]"
     if beat.get("bright"):
@@ -610,8 +643,16 @@ def build_clip(root, clip, tmp):
         for b in beats:
             b["_strip"] = STRIP_H
         CAP_BOX[0] = (0, stack_strip["strip_y"], W, stack_strip["strip_y"] + STRIP_H)
+    elif CAP_STYLE[0] == "strip" and clip.get("layout", "full") in ("full", "wide"):
+        # a solid bar along the bottom, above the apps' caption block, with the picture ending right above it
+        sy = BAR_Y
+        stack_strip = {"strip_y": sy, "strip_h": STRIP_H, "picture": [0, 0 if clip.get("layout", "full") == "full"
+                                                                       else sy - W, W, sy]}
+        for b in beats:
+            b["_strip_y"] = sy
+        CAP_BOX[0] = (0, sy, W, sy + STRIP_H)
     elif CAP_STYLE[0] == "strip":                       # a solid bar along the bottom, above the apps' caption block
-        CAP_BOX[0] = (0, SAFE_BOTTOM - 8 - STRIP_H, W, SAFE_BOTTOM - 8)
+        CAP_BOX[0] = (0, BAR_Y, W, BAR_Y + STRIP_H)
     parts, t, starts = [], 0.0, []
     for b in beats:                              # layout "stack": the clip's facecam rect unless a beat sets its own
         if clip.get("cam") and "cam" not in b:
@@ -640,12 +681,17 @@ def build_clip(root, clip, tmp):
         hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"),
                  y=int(clip.get("hook_y", frame[1].get("text_top", frame[1]["screen"][1] - 230))),
                  size=int(clip.get("hook_size", 58)))
-    elif clip.get("layout") == "stack" and clip.get("cam") and stack_strip:
-        # the hook sits in the caption strip between facecam and game, small, never on the face or the game
-        sy = stack_strip["strip_y"]
-        overlay_png(tmp / "hook.png", lambda d, img: rich(
-            d, sy + (STRIP_H - 2 * int(44 * 1.15)) // 2 if len(clip.get("hook", "")) > 34 else sy + (STRIP_H - int(44 * 1.15)) // 2,
-            clip.get("hook", ""), 44, stroke=5, max_w=CAP_MAX_W - 10))
+    elif stack_strip:
+        # the hook sits in the caption strip (between facecam and game, or the bar under the picture): small,
+        # never on the face, the game or the picture. Two to four words fit on one line; a longer line (a brief's
+        # own on-screen text) wraps to two smaller lines.
+        sy, hook = stack_strip["strip_y"], clip.get("hook", "")
+        if HOST.get(str(root)):
+            CAP_W[:] = host.strip_space(CAP_MAX_W)
+        nw = len([x for x in hook.replace("*", "").split() if re.search(r"\w", x)])
+        if nw > 4:
+            print(f"   hook has {nw} words: the strip is made for 2-4 (fine when the brief sets the text)")
+        overlay_png(tmp / "hook.png", lambda d, img: strip_hook(d, sy, hook))
     elif clip.get("layout") == "stack" and clip.get("cam"):   # hook on the seam between facecam and game
         sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
         seam = stack_geometry(sw0, sh0, clip["cam"])["seam"]
@@ -658,9 +704,15 @@ def build_clip(root, clip, tmp):
     cta_secs = float(clip.get("cta_secs", 2.0)) if clip.get("cta") else 0.0
     hplan = None
     if HOST.get(str(root)):       # the page's host (rules.json "host": true): corner, lines, optional voice
-        hplan = host.overlays(HOST[str(root)], clip["id"], tmp, host_protected(clip, frame, srcdir, beats, tmp),
-                              total, cta_secs)
-        CAP_W[:] = host.caption_space(hplan["x"], hplan["corner"], CAP_MAX_W, hplan["hard"])
+        if stack_strip:   # the host lives in the strip too: small, at its left end, its line after the hook
+            hplan = host.overlays(HOST[str(root)], clip["id"], tmp, {}, total, cta_secs,
+                                  strip=(0, stack_strip["strip_y"], W, stack_strip["strip_y"] + STRIP_H),
+                                  after=hook_until)
+            CAP_W[:] = host.strip_space(CAP_MAX_W)
+        else:
+            hplan = host.overlays(HOST[str(root)], clip["id"], tmp,
+                                  host_protected(clip, frame, srcdir, beats, tmp), total, cta_secs)
+            CAP_W[:] = host.caption_space(hplan["x"], hplan["corner"], CAP_MAX_W, hplan["hard"])
     if clip.get("brand"):
         overlay_png(tmp / "brand.png", lambda d, img: _pill(d, clip["brand"]))
         ovs.append((tmp / "brand.png", hook_until, total))
@@ -679,8 +731,9 @@ def build_clip(root, clip, tmp):
             sp = max(0.5, min(2.0, float(b.get("speed", 1.0))))
             for p, a, z in timed_caption_pngs(tmp, i, b["words"], float(b["start"]), sp, max(0.1, end - b0)):
                 caps.append((p, b0 + a, b0 + z))
-    if stack_strip:   # the hook has the strip for its first seconds; the captions take over after it
-        caps = [(p, max(a, hook_until), z) for p, a, z in caps if z > hook_until + 0.05]
+    if stack_strip:   # the hook (then the host's line) has the strip first; the captions take over after them
+        free = hplan["strip_free"] if hplan and "strip_free" in hplan else hook_until
+        caps = [(p, max(a, free), z) for p, a, z in caps if z > free + 0.05]
     if CAP_STYLE[0] == "strip" and (stack_strip or caps):
         # the strip itself: a solid dark bar, under the text, for the whole clip (z-order: lowest of the overlays)
         bx0, by0, bx1, by1 = CAP_BOX[0]
@@ -828,6 +881,8 @@ def build_clip(root, clip, tmp):
                             {"card": "game", "protected": "action",
                              "box": [0, g["game_y"] if "game_y" in g else g["seam"], W,
                                      (g["game_y"] if "game_y" in g else g["seam"]) + g["game_h"]]}]
+    elif stack_strip and stack_strip.get("picture"):     # full / wide: the picture above the bar
+        lay[clip["id"]].append({"card": "picture", "protected": "action", "box": stack_strip["picture"]})
     layout.write_text(json.dumps(lay, indent=1), encoding="utf-8")
 
 

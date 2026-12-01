@@ -129,8 +129,9 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      No whoosh or transition sounds on cuts: the user doesn't want them on any clip (21 Nov 2026); `sfx` stays
      `"none"` unless the user asks for a sound.
    - Captions (`text`) say what's happening in 2-5 words per beat; labels for comparisons (GOOD / EVIL, DAY 1).
-     They render in their own strip, small and on one line, never over the creator's face or the gameplay (the
-     default; `finish.py` fails text on either). After rendering, run `reels\frame_check.py <slug>` and look at
+     They render in their own strip, small and on one line, never over the creator's face, the gameplay or the
+     picture (the default; `finish.py` fails text on any of them). The hook sits in the strip too: at most four
+     words unless the brief sets the text; the page host sits at the strip's left end. After rendering, run `reels\frame_check.py <slug>` and look at
      every contact sheet: face and action fully visible at each point.
    - Build to the payoff and show it fully; the last beat holds the payoff under the end card (`cta`) with the
      brand's call to action. Total 7-20 s unless the brief says otherwise.

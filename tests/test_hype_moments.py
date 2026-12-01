@@ -173,3 +173,21 @@ class HypeMomentsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HookWords(unittest.TestCase):
+    """The gta-stream-clipper ideas taken into words_curve: stretched words, "what?!", "bro"/"chat" call-outs and the
+    campaign's names count as hook words; a plain mid-sentence "what" or "bro" does not."""
+    def test_new_hook_words(self):
+        sys.path.insert(0, str(TOOL))
+        import hype_moments as hm
+        hm.NAMES[:] = ["lucia"]
+        quiet = [(1.0, 1.3, "so"), (1.3, 1.6, "what"), (1.6, 1.9, "do"), (1.9, 2.2, "we"), (2.2, 2.5, "do"),
+                 (2.5, 2.8, "with"), (2.8, 3.1, "my"), (3.1, 3.4, "bro"), (3.4, 3.7, "today.")]
+        loud = [(10.0, 10.4, "Noooo"), (20.0, 20.4, "What?!"), (30.0, 30.3, "Chat,"), (30.3, 30.6, "look"),
+                (40.0, 40.4, "Lucia")]
+        c = hm.words_curve(quiet + loud, 50)
+        self.assertLess(c[1:5].max(), 0.2)
+        for t in (10, 20, 30, 40):
+            self.assertGreaterEqual(c[t], 0.25, t)
+        hm.NAMES[:] = []
