@@ -90,9 +90,11 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   caption phrase). **Speech subtitles are the default on talking clips on all three pages** (the user's call, 1 Dec
   2026): what the creator says, 2-3 words at a time, timed to the voice, in the strip after the hook
   (`reels\subtitles.py <campaign>`, then `--deep`: three models, with and without the voice filter, short windows
-  around loud moments; every word he actually says, short shouts like "WHAT?!" included, goes in). Only the
-  creator's own words: never the game's dialogue, and never song lyrics (music playing or sung along to); pure
-  screams and swear words stay off; when unsure whose voice it is, leave the line out. If there is no clear space, use fewer captions rather than covering the
+  around loud moments, plus a pass prompted to write down noises). **Every sound the creator makes is subtitled**
+  (the user's call, 1 Dec 2026), from the first second: words, short shouts like "WHAT?!", and noises like "uh",
+  "uh oh", "huh", "hmm", "ahh". Only three things stay off: swear words, the game's dialogue, and song lyrics
+  (music playing or sung along to). When it's unclear whose voice a line is, check it again (by ear, or ask)
+  before leaving it out. If there is no clear space, use fewer captions rather than covering the
   picture. Desk-frame clips keep their captions below the monitor; `"caption_style": "big"` brings back the old
   big cards only when a campaign asks.
 - Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and

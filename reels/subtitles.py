@@ -21,7 +21,8 @@ them in the caption strip 2-3 words at a time, each word lit as it's said. On to
 --list only transcribes and prints (no edit.json change).
 --deep listens again the way the user asked for L1 (1 Dec 2026): three models (small.en, medium.en, base), with and
 without the voice filter, the whole stretch plus short windows around loud moments that have no subtitle yet;
-prints the words most runs agree on. Add the creator's own ones (short shouts like "WHAT?!" count; pure screams,
+prints the words most runs agree on (one pass per model is prompted to write down noises like "uh", "hmm",
+"huh": every sound the creator makes goes on screen). Add the creator's own ones (short shouts like "WHAT?!" count; pure screams,
 game dialogue and lyrics don't) as "add": [[t0, t1, "WHAT?!"], ...] in plan\subtitles.json.
 Stretches where he only screams or reacts with no words get short reaction lines in the hook band above the facecam
 (edit.json "reactions", 2-3 words, facts from the clip): the strip holds only his own words.
@@ -41,6 +42,9 @@ sys.path.insert(0, str(HERE))
 import campaign  # noqa: E402
 
 VOICE_BAND = "highpass=f=100,lowpass=f=7000,dynaudnorm=f=150:g=15"
+# Whisper tidies away "uh", "hmm", "huh": a prompt written with them makes it write them down (one extra pass per
+# model in --deep); every sound the creator makes is subtitled, only swear words, game dialogue and lyrics stay off
+FILLER_PROMPT = "Umm, uh, huh? Hmm. Uh oh. Ahh! Oh. Whoa. Yo. Mm-hmm. Uh-huh."
 
 
 def transcribe(src: Path, a: float, b: float, model) -> list[dict]:
@@ -92,13 +96,14 @@ def deep_listen(src: Path, s0: float, e0: float, kept: list, names=("small.en", 
     for name in names:
         m = WhisperModel(name, device="cpu", compute_type="int8")
         for a, b in [(s0, e0)] + spots:
-            for filt in (False, True):
+            for filt, prompt in ((False, None), (True, None), (True, FILLER_PROMPT)):
                 raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(src), "-vn",
                                       "-ac", "1", "-ar", "16000", *(["-af", VOICE_BAND] if filt else []), "-f", "s16le",
                                       "-"], capture_output=True).stdout
                 audio = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
                 segs, _ = m.transcribe(audio, word_timestamps=True, vad_filter=False, beam_size=5,
-                                       condition_on_previous_text=False, no_speech_threshold=0.9)
+                                       condition_on_previous_text=False, no_speech_threshold=0.9,
+                                       initial_prompt=prompt)
                 runs.append([(w.start + a, w.end + a, w.word.strip()) for sg in segs for w in (sg.words or [])
                              if w.word.strip()])
     norm = lambda w: re.sub(r"[^a-z0-9%]", "", w.lower().replace("percent", "%"))  # noqa: E731

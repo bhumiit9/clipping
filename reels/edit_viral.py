@@ -351,7 +351,8 @@ def caption_pngs(tmp, key, text, dur):
     return out
 
 
-CAPTION_DROP = {"um", "uh", "umm", "uhh", "erm", "hmm"}
+CAPTION_DROP: set[str] = set()   # every sound the creator makes is subtitled, "uh", "hmm", "huh" included (the user's
+                                 # call, 1 Dec 2026); only swear words, game dialogue and lyrics stay off
 EXPLICIT = re.compile(r"^(fuck\w*|motherfuck\w*|shit\w*|bullshit|bitch\w*|ass|asses|asshole\w*|dumbass|damn\w*|"
                       r"goddamn\w*|hell|dick\w*|pussy|cock\w*|cunt\w*|whore\w*|slut\w*|hoe|hoes|bastard\w*|"
                       r"nigg\w*|fag\w*|retard\w*|piss\w*|tits?|boobs?|sex\w*|porn\w*)$")

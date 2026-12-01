@@ -139,7 +139,8 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      `reels\subtitles.py <slug> --list`, mark the lines that are the game's dialogue, song lyrics or unclear in
      `plan\subtitles.json` (`{"<clip>": {"drop": {"3": "game dialogue"}, "fixes": {"Lucio": "Lucia"}}}`, `{}` for
      none), then run `reels\subtitles.py <slug>`, then `--deep` to catch what the first pass missed (short shouts
-     like "WHAT?!") and add his own words as `"add"`. Never put song lyrics on screen; explicit and violent words
+     like "WHAT?!", noises like "uh", "uh oh", "huh", "hmm") and add them as `"add"`: every sound the creator
+     makes is subtitled from the first second; only swear words, game dialogue and lyrics stay off. Never put song lyrics on screen; explicit and violent words
      never show (`edit_viral.py` drops their phrase). On streamer (stack) clips the hook and any reaction lines
      (`"reactions"`, 2-3 words, facts, timed to screams with no words) sit in the band above the facecam; the strip
      holds only the streamer's own words. After rendering, run `reels\frame_check.py <slug>` and look at
