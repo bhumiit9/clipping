@@ -212,11 +212,22 @@ def ig_post(it: dict) -> dict:
     form = {"media_type": "REELS", "upload_type": "resumable", "caption": p.get("caption", ""), "access_token": tok}
     if p.get("ai_voice") or p.get("ai_generated"):
         form["is_ai_generated"] = "true"
-    c, _ = http("POST", f"{GRAPH}/{VER}/{uid}/media", form=form)
-    cid = c["id"]
     size = clip.stat().st_size
-    up, _ = http("POST", c.get("uri") or f"{RUPLOAD}/ig-api-upload/{VER}/{cid}", body=clip.read_bytes(), timeout=1800,
-                 headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(size), "Content-Type": "application/octet-stream"})
+    # rupload sometimes refuses a first upload with "ProcessingFailedError" and takes the same file a moment later
+    # (seen twice on 1 Dec 2026). Nothing is published at this step, so a fresh container is tried up to 3 times.
+    for attempt in range(3):
+        c, _ = http("POST", f"{GRAPH}/{VER}/{uid}/media", form=form)
+        cid = c["id"]
+        try:
+            up, _ = http("POST", c.get("uri") or f"{RUPLOAD}/ig-api-upload/{VER}/{cid}", body=clip.read_bytes(), timeout=1800,
+                         headers={"Authorization": f"OAuth {tok}", "offset": "0", "file_size": str(size),
+                                  "Content-Type": "application/octet-stream"})
+            break
+        except ApiError as e:
+            if "ProcessingFailed" not in str(e) or attempt == 2:
+                raise
+            print(f"   upload refused ({e}); trying again with a fresh upload (nothing was published)")
+            time.sleep(0 if _test else 20)
     if not up.get("success"):
         raise ApiError(f"upload not accepted: {str(up)[:200]}")
     for _ in range(40):                                     # Meta: check about once a minute, 5 minutes at most
