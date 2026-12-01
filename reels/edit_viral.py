@@ -196,16 +196,17 @@ def draw_text(draw, x, y, txt, f, size, fill, stroke):
     return x
 
 
-def stack_geometry(sw, sh, cam, strip=0):
+def stack_geometry(sw, sh, cam, strip=0, band=0):
     """Layout "stack": facecam panel on top (full width, or narrower when the cam box is tall) and the whole game
     frame (16:9 -> 1080x608) right under it, the pair centred in the area the app UI leaves free (y 200-1500).
     strip = height of the caption strip between them (captions and the hook live there, never on the face or the
-    game; the facecam panel gets smaller to make room)."""
+    game; the facecam panel gets smaller to make room). band = height of a hook band right under the apps' top bar
+    (y 200 on), above the facecam ("hook_place": "top"): the hook lives there and the strip holds only subtitles."""
     gh = 2 * round(W * sh / sw / 2)
     ar = (sw * cam[2]) / (sh * cam[3])                  # facecam aspect (w/h)
-    th = 2 * round(min(1300 - gh - strip, W / ar) / 2)
+    th = 2 * round(min(1300 - gh - strip - band, W / ar) / 2)
     cw = 2 * round(min(W, th * ar) / 2)
-    top = 200 + max(0, (1300 - th - strip - gh) // 2)
+    top = 200 + band + max(0, (1300 - th - strip - gh - band) // 2)
     return {"cam_w": cw, "cam_h": th, "game_h": gh, "top": top, "seam": top + th, "strip_y": top + th,
             "strip_h": strip, "game_y": top + th + strip}
 
@@ -243,6 +244,7 @@ OFFS = {}            # overlay file -> (x, y) where it sits on the 1080x1920 can
 BOXES = {}           # overlay file -> (x0, y0, x1, y1) of what is actually drawn on it (for the safe-zone check)
 CAP_BAND = (0, 1230, W, 1570)   # every caption card is cut to this same band (the caption track needs one size)
 STRIP_H = 132                   # the caption strip: a solid bar that holds the captions, the hook and the page's host
+HOOK_BAND = 120                 # "hook_place": "top" on stack clips: the hook's own band at y 200-320, above the facecam
 BAR_Y = 1356                    # full / wide layouts: the strip's top (it ends at 1488, above the apps' caption block)
 CAP_STYLE = ["strip"]           # this clip's captions: "strip" (default since 1 Dec 2026: small, one line, in their
 CAP_BOX = [CAP_BAND]            #   own bar, never on the face or the action) or "big" (the old big centred cards)
@@ -534,7 +536,7 @@ def render_beat(tmp, idx, beat, default_layout, srcdir):
         cx0, cy0, cw0, ch0 = beat["cam"]                       # facecam rect, 0-1 of the source frame
         camw, camh = round(sw * cw0), round(sh * ch0)
         camx, camy = round(sw * cx0), round(sh * cy0)
-        g = stack_geometry(sw, sh, beat["cam"], beat.get("_strip", 0))
+        g = stack_geometry(sw, sh, beat["cam"], beat.get("_strip", 0), beat.get("_band", 0))
         cwd, th, gh, y0 = g["cam_w"], g["cam_h"], g["game_h"], g["top"]
         # punch-ins happen on the face, so the game frame is always shown whole (the user's call, 21 Nov 2026)
         zc = (f"zoompan=z='{z0}+({z1}-{z0})*on/{max(n - 1, 1)}':d=1:fps={FPS}:"
@@ -683,9 +685,11 @@ def build_clip(root, clip, tmp):
     stack_strip = None
     if CAP_STYLE[0] == "strip" and clip.get("layout") == "stack" and clip.get("cam"):
         sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
-        stack_strip = stack_geometry(sw0, sh0, clip["cam"], STRIP_H)
+        band = HOOK_BAND if clip.get("hook_place") == "top" else 0
+        stack_strip = stack_geometry(sw0, sh0, clip["cam"], STRIP_H, band)
+        stack_strip["band"] = band
         for b in beats:
-            b["_strip"] = STRIP_H
+            b["_strip"], b["_band"] = STRIP_H, band
         CAP_BOX[0] = (0, stack_strip["strip_y"], W, stack_strip["strip_y"] + STRIP_H)
     elif CAP_STYLE[0] == "strip" and clip.get("layout", "full") in ("full", "wide"):
         # a solid bar along the bottom, above the apps' caption block, with the picture ending right above it
@@ -736,6 +740,10 @@ def build_clip(root, clip, tmp):
         hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"),
                  y=int(clip.get("hook_y", frame[1].get("text_top", frame[1]["screen"][1] - 230))),
                  size=int(clip.get("hook_size", 58)))
+    elif stack_strip and stack_strip.get("band"):
+        # the hook in its own band above the facecam, just under the apps' top bar: the strip keeps only subtitles
+        hook = clip.get("hook", "")
+        overlay_png(tmp / "hook.png", lambda d, img: strip_hook(d, 200 + (HOOK_BAND - STRIP_H) // 2, hook))
     elif stack_strip:
         # the hook sits in the caption strip (between facecam and game, or the bar under the picture): small,
         # never on the face, the game or the picture. Two to four words fit on one line; a longer line (a brief's
@@ -797,7 +805,8 @@ def build_clip(root, clip, tmp):
         caps.append((p, float(a), float(z)))
     caps.sort(key=lambda c: c[1])
     if stack_strip:   # the hook (then the host's line) has the strip first; the captions take over after them
-        free = hplan["strip_free"] if hplan and "strip_free" in hplan else hook_until
+        free = hplan["strip_free"] if hplan and "strip_free" in hplan else (
+            0.0 if stack_strip.get("band") else hook_until)
         caps = [(p, max(a, free), z) for p, a, z in caps if z > free + 0.05]
     if CAP_STYLE[0] == "strip" and (stack_strip or caps):
         # the strip itself: a solid dark bar, under the text, for the whole clip (z-order: lowest of the overlays)
