@@ -50,6 +50,14 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
    windows are dropped by default.
    If `sound_events.py` has run (optional: `pip install mediapipe` and `sound_events.py --get-model`), laughter,
    screams, cheers and gasps heard in the audio lift a moment, most when they come late.
+   Streams have their own finder, `hype_moments.py`: it scores every second on sudden jumps in loudness (a
+   shout, a laugh) and, with the chat replay, on bursts of chat speed against the stream's own pace, combines the
+   two, and builds 20-45 s windows on whole sentences with the reaction late. A "no backstory needed" check reads
+   the transcript before and inside each window and drops moments a stranger couldn't follow ("he said", "like I
+   said earlier", the reaction in the first second). It writes a clips spec for `speech_edit.py` in the stack
+   layout (facecam on top, the whole game below, word captions), finding the facecam itself. It works on
+   downloaded footage files: put the chat next to the file as `<name>.chat.jsonl.gz` with the stream second the
+   file starts at in `<name>.chat_offset.txt`. Test: `.venv/bin/python -m unittest tests/test_hype_moments.py`.
 2. **Judge** (`judge.py`): the agent looks at each shortlisted moment and gives the nine-part content score:
    hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch, each 0-10 with a written
    reason. Moments under the channel's `min_judge` (default 60) are dropped and the rest are re-ranked (60%
@@ -133,7 +141,7 @@ nothing public happens without your yes.
 
 | Area | Scripts |
 |---|---|
-| Analysis | `analyze.py`, `transcribe.py`, `sound_events.py`, `judge.py`, `subs.py`, `gore_check.py`, `find_moments.py`, `twitch_moments.py`, `chat_peaks.py`, `chat_replay.py`, `audio_peaks.py`, `range_sheet.py`, `window_sheets.py` |
+| Analysis | `hype_moments.py`, `analyze.py`, `transcribe.py`, `sound_events.py`, `judge.py`, `subs.py`, `gore_check.py`, `find_moments.py`, `twitch_moments.py`, `chat_peaks.py`, `chat_replay.py`, `audio_peaks.py`, `range_sheet.py`, `window_sheets.py` |
 | Footage | `fetch_windows.py`, `hls_window.py`, `av_offset.py`, `audio_offset.py`, `lipsync_check.py` |
 | Editing | `edit_viral.py`, `speech_edit.py`, `speaker.py`, `encode.py`, `make_photo_frame.py`, `make_covers.py`, `render.py` (older TV-frame style) |
 | Quality and plan | `predict.py`, `finish.py`, `check_plan.py`, `post_api.py`, `templates\plan_pdf_template.py`, `local_clip_server.py` |

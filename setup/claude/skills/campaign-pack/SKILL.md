@@ -171,6 +171,13 @@ When the footage is people talking, the clip is built from the **words**, not fr
 2. Pick 6-10 ideas, each one complete thought that makes sense with no context: a strong claim, a story with an
    ending, a number, a disagreement, a question with its answer. The first sentence must hook on its own.
    15-40 s unless the brief says otherwise.
+   **Streams (a streamer reacting, with or without chat):** start from `reels\hype_moments.py <slug>` instead of
+   picking by hand. It ranks moments by sudden jumps in loudness (shouts, laughs) and, when the chat replay is
+   there (`--chat file@offset`, or a `source\<name>.chat.jsonl.gz` sidecar), by bursts of chat speed; drops the
+   ones a stranger couldn't follow without earlier context ("he said", "like I said earlier", the reaction in
+   the first 3 s); and writes the clips spec for 20-45 s clips in the `stack` layout when it finds the facecam
+   (check `analysis\<source>\cam_check.jpg`, or pass `--cam x,y,w,h`). Read `analysis\hype_moments.md`, watch
+   each pick, write the hooks (facts only), then step 4 with `--spec` if it wrote `clips_spec_hype.json`.
 3. Write `plan\clips_spec.json` (format in `reels\speech_edit.py`): for each clip its `segments` as
    [near-seconds, "first words", "last words"], the hook, tags, plus `source`, `brand`, `cta` and `fixes` for
    Whisper mishearings of names.

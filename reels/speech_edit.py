@@ -1,7 +1,8 @@
 r"""Build edit.json for TALKING footage (podcasts, streams, shows, interviews) from Whisper word timings.
 
-usage: speech_edit.py <campaign> [--show] [--keep-pauses] [--keep-fillers] [--append]
-Reads   <campaign>\plan\clips_spec.json   which sentences each clip uses (format below)
+usage: speech_edit.py <campaign> [--show] [--keep-pauses] [--keep-fillers] [--append] [--spec <file>]
+Reads   <campaign>\plan\clips_spec.json   which sentences each clip uses (format below; --spec reads another file,
+        e.g. the plan\clips_spec_hype.json that hype_moments.py writes)
         <campaign>\analysis\<source>\transcript.json   [{"start","end","text","words":[[t0,t1,"word"],...]}]
 Writes  <campaign>\edit.json   (for reels\edit_viral.py)
 
@@ -152,13 +153,18 @@ def beats_for(words, i0, i1, zi, source, zooms, keep_pauses, keep_fillers, base)
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    argv = sys.argv[1:]
+    spec_arg = argv[argv.index("--spec") + 1] if "--spec" in argv and argv.index("--spec") + 1 < len(argv) else None
+    args = [a for a in argv if not a.startswith("--") and a != spec_arg]
     if not args:
         sys.exit(__doc__)
     root = Path(args[0])
     if not root.exists():
         root = HERE.parent / "campaigns" / args[0]
-    spec = json.loads((root / "plan" / "clips_spec.json").read_text(encoding="utf-8-sig"))
+    spec_path = Path(spec_arg) if spec_arg else root / "plan" / "clips_spec.json"
+    if not spec_path.exists() and spec_arg:
+        spec_path = root / spec_arg
+    spec = json.loads(spec_path.read_text(encoding="utf-8-sig"))
     if isinstance(spec, list):
         spec = {"clips": spec}
     source = spec.get("source") or next((p.stem for p in sorted((root / "source").glob("*.mp4"))), None)

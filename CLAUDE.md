@@ -49,7 +49,7 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   no real people, brand or game characters. Rules and how to run: `aigen\README.md`.
 
 ## Scripts (reels\)
-analyze.py · subs.py · gore_check.py · find_moments.py (ranks moments; with a transcript, talking footage is ranked from the words: whole sentences, opening line, stands alone, finished ending, and the channel's priors.json from learn.py's wording audit; otherwise hook, retention, payoff, visible change, loop,
+analyze.py · subs.py · gore_check.py · hype_moments.py (streams: ranks moments by loudness jumps and chat-speed bursts, drops those that need backstory, writes a 20-45 s stack-layout clips spec for speech_edit.py; works on footage files, with chat as a sidecar + offset) · find_moments.py (ranks moments; with a transcript, talking footage is ranked from the words: whole sentences, opening line, stands alone, finished ending, and the channel's priors.json from learn.py's wording audit; otherwise hook, retention, payoff, visible change, loop,
 brightness, YouTube replay heatmap) · edit_viral.py (beats: cuts, zooms, word captions, end card; no whoosh; top quality, no size limit) ·
 make_photo_frame.py (builds the desk frames in frames\ from the real desk photos) · speech_edit.py + speaker.py + transcribe.py (talking footage: word-timed captions, pause/um trimming,
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old

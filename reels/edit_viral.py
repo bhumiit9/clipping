@@ -268,11 +268,11 @@ def overlay_png(path, fn, box=None):
     OFFS[str(path)] = (bb[0], bb[1])
 
 
-def hook_png(path, hook, brand, y=310, size=82):
+def hook_png(path, hook, brand, y=310, size=82, max_w=W - 120):
     def draw(d, img):
         _pill(d, brand)
         if hook:
-            rich(d, y, hook, size, stroke=max(4, size // 10))
+            rich(d, y, hook, size, stroke=max(4, size // 10), max_w=max_w)
     overlay_png(path, draw)
 
 
@@ -576,7 +576,9 @@ def build_clip(root, clip, tmp):
     elif clip.get("layout") == "stack" and clip.get("cam"):   # hook on the seam between facecam and game
         sw0, sh0, _ = probe(srcdir / f"{beats[0]['src']}.mp4")
         seam = stack_geometry(sw0, sh0, clip["cam"])["seam"]
-        hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"), y=seam - 60)
+        # the seam can sit in the lower half, beside the apps' button column: keep the hook inside the safe width
+        hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"), y=seam - 60,
+                 max_w=CAP_MAX_W - 2 * max(4, 82 // 10))
     else:
         hook_png(tmp / "hook.png", clip.get("hook", ""), clip.get("brand"), y=int(clip.get("hook_y", 310)))
     ovs.append((tmp / "hook.png", 0.0, hook_until))
