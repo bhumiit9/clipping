@@ -11,8 +11,9 @@ vertical room with one landscape green screen; measurements in loud_green.json).
             never give exact #00FF00), with a soft edge so the screen's rim stays clean
   glow      the green light the frame has on its floor and wall is taken out and put back in the clip's own
             colours, moving with the clip (the same idea as the desk frames' OLED look)
-  hook      one line above the screen, small, the whole clip (text only from the campaign's own list when it has
-            one: rules.json "onscreen_text")
+  hook      above the screen, the whole clip (text only from the campaign's own list when it has one: rules.json
+            "onscreen_text"): one small line, or with "hook_style": "big" the same words in big capitals on two or
+            three lines with the *marked* words in yellow ("hook_lines" picks the breaks)
   host      the page's drawn host below the screen at the left with its one line beside it for the first seconds
             (plan\host_lines.json "intro"), captions only; off when the campaign's host is off or the clip says
             "host": false
@@ -83,6 +84,35 @@ def room_layers(name: str, tmp: Path) -> dict:
     return {"room": tmp / "room.png", "glow": tmp / "glow.png", "screen": [x0, y0, x1 + 1, y1 + 1]}
 
 
+def hook_rows(hook: str, given: list | None = None) -> list[str]:
+    """The big hook's lines, in capitals, each keeping its *marks*: "hook_lines" as given, else the hook broken
+    into two lines of about the same length (three when it is long)."""
+    if given:
+        return [str(g).upper() for g in given]
+    ws, on, out = [], False, []
+    for i, chunk in enumerate(hook.upper().split("*")):
+        ws += [(w, i % 2 == 1) for w in chunk.split()]
+    n = 3 if sum(len(w) for w, _ in ws) > 34 else 2 if len(ws) > 2 else 1
+    target, cur, rows = sum(len(w) + 1 for w, _ in ws) / n, [], []
+    for w in ws:
+        if cur and len(rows) < n - 1 and sum(len(x) + 1 for x, _ in cur) + len(w[0]) / 2 > target:
+            rows.append(cur)
+            cur = []
+        cur.append(w)
+    rows.append(cur)
+    for row in rows:                                    # put the marks back, one pair per run of marked words
+        txt, on = "", False
+        for w, hi in row:
+            txt += (" " if txt else "") + ("*" if hi and not on else "") + w
+            if hi and not on:
+                on = True
+            if on and (not hi):
+                txt = txt[:-len(w) - 1] + "* " + w
+                on = False
+        out.append(txt + ("*" if on else ""))
+    return out
+
+
 def render(root: Path, clip: dict) -> Path:
     import edit_viral as ev
     rules = load(root / "rules.json", {})
@@ -121,16 +151,27 @@ def render(root: Path, clip: dict) -> Path:
 
     hook = clip.get("hook")
     if hook:
-        allowed = [t for v in (rules.get("onscreen_text") or {}).values() for t in v]
-        plain = hook.replace("*", "")
-        if allowed and plain not in allowed:
+        allowed = [" ".join(t.split()).lower() for v in (rules.get("onscreen_text") or {}).values() for t in v]
+        plain = " ".join(hook.replace("*", "").split())
+        if allowed and plain.lower() not in allowed:
             sys.exit(f"{clip['id']}: this campaign's on-screen text must come from its own list; \"{plain}\" is not on it")
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        size, top = 58, y0 - 128
-        bottom = ev.rich(d, top, hook, size, stroke=6, max_w=712)
-        box = img.getbbox() or [0, top, W, bottom]
-        add(img, "hook", 0, dur, list(box), timed=False)
+        if clip.get("hook_style") == "big":
+            # the eye-catching hook (the user's ask, 2 Dec 2026: "make hooks that catch people eyes"): the same words in
+            # big capitals on two or three lines in the dark wall above the screen, the *marked* words in the page's
+            # yellow. The wording never changes, only its size: a campaign's text list still decides the words
+            lines = hook_rows(hook, clip.get("hook_lines"))
+            size = 108
+            while size > 60 and max(ev.text_w(d, ln.replace("*", ""), ev.font(size), size) for ln in lines) > W - 150:
+                size -= 4
+            step = int(size * 1.12)
+            top = max(270, y0 - 56 - step * len(lines))             # under the apps' top bar, above the screen
+            for k, ln in enumerate(lines):
+                ev.rich(d, top + k * step, ln, size, stroke=9, max_w=W)
+        else:
+            ev.rich(d, y0 - 128, hook, 58, stroke=6, max_w=712)
+        add(img, "hook", 0, dur, list(img.getbbox()), timed=False)
     h = hostmod.setup(root) if clip.get("host", True) is not False and hostmod.host_on(rules)[0] else None   # clip "host": false: none
     if h:
         cfg, line = h["cfg"], (h["lines"].get(clip["id"]) or {}).get("intro") or ""
