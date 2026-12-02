@@ -13,8 +13,8 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
   captions  the creator's words on the upper third of the game, up to three at a time, in capitals, never wider
             than 712 px (the apps' button column); the word being said is yellow and a little bigger. Swear words
             and violent words are never shown (edit_viral.py's lists). Game dialogue and lyrics stay out, as always
-  handle    "handle" (clip or rules.json), the creator's handle in a dark pill on the game, above the apps' caption
-            block. No platform logo: Reach pools ban logos ("logo": true adds a purple block only if a brief asks)
+  handle    "handle" (clip or rules.json; "handle": false on a clip leaves it out), the creator's handle in a dark
+            pill on the game, above the apps' caption block. No platform logo: Reach pools ban logos ("logo": true adds a purple block only if a brief asks)
   end card  "end_card": ["FULL STREAM ON TWITCH", "twitch.tv/<name>"] (clip or rules.json) for the last second
   bar       a yellow progress bar along the bottom
   host      a small circle in the game's top-left corner for the first 3.7 s ("host_circle_s"): the page's
@@ -260,7 +260,7 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         scale = min(1.0, (CAP_MAX_W - 18) / line_w(parts))          # one long word: smaller, never past the column
         box = line(d, CAP_Y, card_parts(card["words"], card["on"], scale) if scale < 1 else parts, 9)
         add(img, f"cap_0_{k}", card["t"][0], min(card["t"][1], end_t), box)
-    handle = clip.get("handle") or rules.get("handle")
+    handle = clip["handle"] if "handle" in clip else rules.get("handle")     # "handle": false on a clip: no pill
     if handle:
         img, d = canvas()
         f = font(40)
