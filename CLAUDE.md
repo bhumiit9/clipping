@@ -169,6 +169,13 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   session has it, after his yes; then watch read-only for the post and report its link and go-live time.
   `post_api.py` refuses to post for a channel unless `channels.json` gives it `"post_via": {"instagram": "api"}` /
   `{"youtube": "api"}`, set only when he says so. Reading results through the APIs is still fine.
+- **Instagram's AI content label: off** (the user's rule, 2 Dec 2026: "And also don't use AI content. Don't select
+  AI content on Instagram reel."). Posting pages and steps don't tell him to switch the label on, and it is not
+  set on his Reels. He was told once what that risks: Instagram asks for the label on realistic AI-made pictures
+  and video (the @loudclipps room frame D is one), and can add the label itself or limit a post that leaves it
+  off. Say it again, once, before a post that shows an AI-made person (the @frameloots reaction video): that case
+  is the clearest one under Instagram's rule. This replaces "carries the AI label" wherever it appears above for
+  Instagram Reels; YouTube's altered-content setting is a separate question and has not been decided.
 - Don't post, schedule, submit or join anything without the user's yes for that action.
 - Channels are listed in `channels.json` (start from `channels.example.json`); every campaign folder names its
   channel in `rules.json`. Never post a campaign on a channel outside its niche, and never schedule on another
