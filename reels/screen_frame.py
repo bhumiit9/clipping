@@ -7,7 +7,8 @@ vertical room with one landscape green screen; measurements in loud_green.json).
   room      the frame picture, scaled to 1080x1920
   screen    the clip, one unbroken stretch, fitted to the screen without stretching: it fills the screen's width
             and the part that does not fit is cropped ("crop_y": the top of the band taken from a vertical clip,
-            in source pixels; default the middle). The green is keyed out with a tolerance (image generators
+            in source pixels; default the middle; "crop_h": a taller band, shown whole with black at the sides,
+            when the subject moves more than the wide band holds). The green is keyed out with a tolerance (image generators
             never give exact #00FF00), with a soft edge so the screen's rim stays clean
   glow      the green light the frame has on its floor and wall is taken out and put back in the clip's own
             colours, moving with the clip (the same idea as the desk frames' OLED look)
@@ -141,6 +142,13 @@ def render(root: Path, clip: dict) -> Path:
     else:
         cw, ch = sw, int(sw * ph / pw)
         cx, cy = 0, int(clip.get("crop_y", (sh - ch) / 2))
+    # a taller band than the screen's shape ("crop_h", source pixels): the whole band is shown at the screen's full
+    # height with black at the sides, for a vertical clip whose subject moves up and down more than the wide band
+    # holds (a face must never leave the screen)
+    fit_w = pw
+    if clip.get("crop_h") and int(clip["crop_h"]) > ch and cw == sw:
+        ch = min(sh, int(clip["crop_h"]))
+        fit_w = int(round(ph * cw / ch / 2)) * 2
     cx, cy = min(max(0, cx), sw - cw), min(max(0, cy), sh - ch)
 
     cards, inputs = [], []
@@ -200,7 +208,8 @@ def render(root: Path, clip: dict) -> Path:
         cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", str(p)]
     gain = float(clip.get("glow", 1.6))
     fc = [f"[0:v]fps={FPS},crop={cw}:{ch}:{cx}:{cy},split=2[p0][p1]",
-          f"[p0]scale={pw}:{ph}:flags=lanczos,setsar=1[pic]",
+          # (format first: pad rounds an odd height down on 4:2:0 pictures and then refuses the frame)
+          f"[p0]scale={fit_w}:{ph}:flags=lanczos,format=gbrp,pad={pw}:{ph}:(ow-iw)/2:0:black,setsar=1[pic]",
           # the room's light: the picture's own colours, left to right, soft, a little slower than the picture
           f"[p1]scale=16:2:flags=area,scale={W}:{H}:flags=bicubic,gblur=sigma=60,tmix=frames=5,"
           f"lutrgb=r='clip(val*{gain},0,255)':g='clip(val*{gain},0,255)':b='clip(val*{gain},0,255)',format=gbrp[amb]",
