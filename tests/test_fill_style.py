@@ -51,6 +51,22 @@ class Cards(unittest.TestCase):
         self.assertNotIn("SHOT", {w for c in cards for w in c["words"]})
 
 
+class CaptionPlace(unittest.TestCase):
+    """Captions sit on the game, never in its centre (the user's standing rule, 2 Dec 2026)."""
+
+    def test_default_is_the_lower_edge_of_the_visible_game_above_the_apps_caption(self):
+        y = fs.CAP_AT["low"]
+        self.assertGreater(y - 55, fs.GAME_Y)                              # on the game
+        self.assertLessEqual(y + 46 + 9, finish.SAFE_BOTTOM)               # the biggest word and its outline fit
+        visible_mid = (fs.GAME_Y + finish.SAFE_BOTTOM) / 2
+        self.assertGreater(y - 55, visible_mid + 150)                      # well clear of the centre
+
+    def test_top_is_along_the_games_top_edge(self):
+        y = fs.CAP_AT["top"]
+        self.assertGreaterEqual(y - 46 - 9, fs.GAME_Y)
+        self.assertLess(y + 55, (fs.GAME_Y + finish.SAFE_BOTTOM) / 2 - 150)
+
+
 class Hook(unittest.TestCase):
     def test_marks_and_emoji_are_removed_and_long_hooks_break_in_two(self):
         self.assertEqual(fs.hook_lines({"hook": "Lacy: back to *61%* 😭"}), ["LACY: BACK", "TO 61%"])

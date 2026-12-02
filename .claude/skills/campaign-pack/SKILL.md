@@ -147,7 +147,8 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      every contact sheet: face and action fully visible at each point.
      For a channel with `"stream_layout": "fill"` in `channels.json` (@frameloots since 2 Dec 2026) stack clips are
      drawn in the fill look instead (`reels\fill_style.py`): the hook as one or two lines along the bottom of the
-     facecam (`"hook_lines"` picks the break), the creator's words in big capitals on the game, and the host in a small corner circle for the first
+     facecam (`"hook_lines"` picks the break), the creator's words in big capitals on the game but never in its centre (along the lower edge of
+     the visible game by default; `"caption_at": "top"` when the action sits low: check the contact sheet), and the host in a small corner circle for the first
      3.7 s: the page's reaction video (`circle_video` in host.json; AI-generated, so the post carries the AI label,
      and on a campaign with `ai_visuals_banned` only on a clip that says `"host_circle": "ai"` because the user asked
      for it there), else the drawn host (`"host_circle": "drawn"`). No reaction lines in this look. A streamer tag (`"handle"`), a credit end card (`"end_card"`) or a logo

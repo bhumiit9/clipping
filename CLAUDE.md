@@ -101,8 +101,9 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   this ... the captions are different also", then "Go ahead" on the preview). It replaces the strip look above for
   that page only (`channels.json` `"stream_layout": "fill"`; a clip keeps the strip with `"stream_layout": "stack"`):
   facecam full width on top, the game filling everything below (cropped to fill), the hook in one or two lines of
-  white capitals along the bottom of the facecam under the face, the creator's words on the upper third of the
-  game in big capitals (up to three at a time, at most 712 px wide, the spoken word yellow), a yellow progress bar,
+  white capitals along the bottom of the facecam under the face, the creator's words on the game in big capitals
+  (up to three at a time, at most 712 px wide, the spoken word yellow; placed off the game's centre, see the next
+  rule), a yellow progress bar,
   and the host in a small circle in the game's top-left corner for the first 3-4 seconds: the user's own AI-generated
   reaction video (`hosts\frameloots\reactions\shock_male_trim.mp4`, named in host.json as `circle_video`; his call,
   2 Dec 2026, after the drawn Loot was tried: "go with human ai clip that i gave"). Everything else still holds: one
@@ -113,6 +114,13 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   `"host_circle": "ai"`, which is set only when the user asks for it on that clip, and he is told again before such
   a clip is entered in the pool (`"host_circle": "drawn"` uses the drawn Loot, `false` no circle). @loudclipps and
   @clipscartell keep the strip look.
+- **Captions on the game, never in its centre** (the user's standing rule for every @frameloots Reel, 2 Dec 2026:
+  "don't make the captions just in the center of the GTA clip. Make it somewhere that it doesn't block the view of
+  the GTA, but it has to be in the clip also"). In the fill look the creator's words sit on the game footage along
+  the lower edge of what the apps leave visible, right above their caption block (centre line y=1430, at most 712 px
+  wide, ending above y=1497); `"caption_at": "top"` moves them to the game's top edge for a clip whose action sits
+  low. Look at the contact sheet and pick the side that covers less of the action; never the middle of the game.
+  L4 (Lacy got wasted) was approved with its captions higher (`"caption_at": "middle"`) and stays as it is.
 - **The reference Reel was only for the idea** (the user's standing rule for @frameloots, 2 Dec 2026): the clip's
   shape, the caption style and the hook style. Never copy its tags, credits or logos. Whether a streamer tag, a
   credit line ("Full stream on Twitch") or any logo goes on a clip depends on that campaign's own rules: the fill
