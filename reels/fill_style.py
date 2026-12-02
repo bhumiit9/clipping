@@ -142,6 +142,9 @@ def fits(words: list[str]) -> bool:
     return max(line_w(card_parts(words, k)) for k in range(len(words))) + 18 <= CAP_MAX_W
 
 
+STRANDED = {"the", "a", "an", "to", "of", "so", "and", "as", "in", "on", "my", "your", "this", "that"}
+
+
 def cards(words: list, s0: float, dur: float) -> list[dict]:
     """Group the words into cards of at most three that fit the caption width (a pause, a full stop or a word that
     isn't shown starts a new one). Each card is on from its first word to its last (held a moment, never into the
@@ -150,7 +153,9 @@ def cards(words: list, s0: float, dur: float) -> list[dict]:
     groups, cur = [], []
     for w in ws:
         if w[2] is None:
-            if cur:
+            # a hidden word ends the card; a lone "THE" / "A" / "TO" left hanging in front of it is dropped with it
+            # ("how the [hidden] my car" reads "HEY YO HOW", then "MY CAR GET", never a card that says just "THE")
+            if cur and not (len(cur) == 1 and cur[0][2].lower().strip("!?,.") in STRANDED):
                 groups.append(cur)
             cur = []
             continue

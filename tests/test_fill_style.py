@@ -46,6 +46,13 @@ class Cards(unittest.TestCase):
     def test_a_full_stop_starts_a_new_card(self):
         self.assertIn(["NO!"], [c["words"] for c in self.cards])
 
+    def test_a_lone_article_before_a_hidden_word_goes_with_it(self):
+        words = [[0.0, 0.2, "hey"], [0.2, 0.4, "yo,"], [0.4, 0.6, "how"], [0.6, 0.8, "the"], [0.8, 1.0, "hell"],
+                 [1.0, 1.2, "my"], [1.2, 1.4, "car"], [1.4, 1.6, "get"]]
+        shown = [c["words"] for c in fs.cards(words, 0.0, 5.0)]
+        self.assertNotIn(["THE"], shown)
+        self.assertIn(["MY", "CAR", "GET"], shown)
+
     def test_violent_words_are_dropped(self):
         cards = fs.cards([[0.0, 0.3, "he"], [0.3, 0.6, "shot"], [0.6, 0.9, "me"]], 0.0, 5.0)
         self.assertNotIn("SHOT", {w for c in cards for w in c["words"]})
