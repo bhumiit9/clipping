@@ -107,7 +107,7 @@ def score_clip(path: Path, clip: dict, rules: dict, playbook: dict) -> dict:
     n, dur = f["n"], f["dur"]
     beats = clip.get("beats", [])
     bt = beat_times(clip)
-    talking = any(b.get("words") for b in beats) or clip.get("layout") in ("speaker", "stack")
+    talking = any(b.get("words") for b in beats) or clip.get("layout") in ("speaker", "stack", "fill")
     cta = float(clip.get("cta_secs", 0) or 0) if clip.get("cta") else 0.0
     body = max(FPS, int((dur - cta) * FPS))            # the end card isn't judged as content
     sec = lambda i: round(i / FPS, 1)                  # noqa: E731

@@ -1075,6 +1075,10 @@ def main():
     for clip in clips:
         if want and not any(clip["id"].startswith(w) for w in want):
             continue
+        import fill_style                    # the fill look (facecam top, game filling below, captions on the game)
+        if fill_style.wants(root, clip):
+            fill_style.render(root, clip)
+            continue
         with tempfile.TemporaryDirectory() as td:
             build_clip(root, clip, Path(td))
 

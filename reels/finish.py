@@ -147,6 +147,8 @@ def check_layout(cards: list[dict], platforms: list[str]) -> tuple[list[str], li
             continue
         for h in hosts:
             a, b = c["box"], h["box"]
+            if c.get("t") and h.get("t") and min(c["t"][1], h["t"][1]) - max(c["t"][0], h["t"][0]) <= 1e-3:
+                continue                                 # never on screen together (the host circle is gone by then)
             if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
                 fail.add(f"{name} overlaps the page host (x {max(a[0], b[0])}-{min(a[2], b[2])}): keep text beside it")
     for c in cards:

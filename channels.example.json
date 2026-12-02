@@ -41,7 +41,8 @@
     "research_topics": [
       "<game or show> clips",
       "<the format you post> reels"
-    ]
+    ],
+    "stream_layout": "fill"
   },
   {
     "id": "example.shorts",

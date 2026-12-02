@@ -145,6 +145,11 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
      (`"reactions"`, 2-3 words, facts, timed to screams with no words) sit in the band above the facecam; the strip
      holds only the streamer's own words. After rendering, run `reels\frame_check.py <slug>` and look at
      every contact sheet: face and action fully visible at each point.
+     For a channel with `"stream_layout": "fill"` in `channels.json` (@frameloots since 2 Dec 2026) stack clips are
+     drawn in the fill look instead (`reels\fill_style.py`): the hook as one or two lines along the bottom of the
+     facecam (`"hook_lines"` picks the break), the creator's words in big capitals on the game, the campaign's
+     `"handle"` and `"end_card"` from rules.json, and the drawn host in a small corner circle for the first
+     3.7 s (`"host_circle": true` on a clip of a campaign whose host is otherwise off). No reaction lines in this look.
    - Build to the payoff and show it fully; the last beat holds the payoff under the end card (`cta`) with the
      brand's call to action. Total 7-20 s unless the brief says otherwise.
    - `layout`: `full` (9:16 crop, for POV, characters, close action; set `focus` on the subject) or `wide`

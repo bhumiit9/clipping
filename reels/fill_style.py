@@ -1,30 +1,34 @@
 r"""The "fill" look for streamer clips: facecam on top, the game filling the rest, big word captions on the game.
 
-usage: fill_style.py <campaign> [clip ids] [--no-host]
+usage: fill_style.py <campaign> [clip ids] [--no-host]      (edit_viral.py calls this for every fill clip)
 
-Asked for by the user on 2 Dec 2026 for @frameloots on Instagram, after his 27 Nov Reel ("Lucia died and he lost
-it"): "make frame like this ... the captions are different also ... make the host small circle for the first 3-4
-seconds on the video in side somewhere". What that Reel looks like, and what this draws (1080x1920):
+The @frameloots Instagram default since 2 Dec 2026 (the user's call, after his 27 Nov Reel "Lucia died and he lost
+it": "make frame like this ... the captions are different also ... make the host small circle for the first 3-4
+seconds on the video in side somewhere", then "Go ahead" on the preview). What it draws (1080x1920):
   facecam   full width on top (y 0-698), cropped to fill
-  hook      two short lines in white capitals with a black outline along the bottom of the facecam, the whole clip
+  hook      one or two short lines in white capitals with a black outline along the bottom of the facecam, the
+            whole clip, under the creator's face (frame_check.py looks for the face above it)
   game      fills everything below a thin line (y 702-1908), cropped to fill: "game_x" picks the part shown
-  captions  the creator's words on the upper third of the game, 2-3 at a time, in capitals; the word being said is
-            yellow and a little bigger. Swear words and violent words are never shown (edit_viral.py's lists)
-  handle    the creator's handle in a dark pill on the game ("logo": true adds a purple block with a play mark;
-            Reach pools ban logos, so it is off unless a clip asks)
-  end card  "FULL STREAM ON TWITCH" and the address under the facecam for the last second
+            (default: the middle, pushed off the streamer's own facecam when that sits at an edge)
+  captions  the creator's words on the upper third of the game, up to three at a time, in capitals, never wider
+            than 712 px (the apps' button column); the word being said is yellow and a little bigger. Swear words
+            and violent words are never shown (edit_viral.py's lists). Game dialogue and lyrics stay out, as always
+  handle    "handle" (clip or rules.json), the creator's handle in a dark pill on the game, above the apps' caption
+            block. No platform logo: Reach pools ban logos ("logo": true adds a purple block only if a brief asks)
+  end card  "end_card": ["FULL STREAM ON TWITCH", "twitch.tv/<name>"] (clip or rules.json) for the last second
   bar       a yellow progress bar along the bottom
-  host      "host_circle": the page's reaction video in a small circle in a corner for the first 3-4 seconds
-            (--no-host leaves it out: an AI-generated host can't go on a Reach campaign post)
-One unbroken stretch of one source, like every clip (no cuts, no joins): start, end, nothing else.
+  host      the page's drawn host (hosts\<channel>\idle.png, then talk.png: its surprised face) in a small circle
+            in the game's top-left corner for the first 3.7 s ("host_circle_s"). On when the campaign's host is on
+            (rules.json "host", else the page default) or the clip says "host_circle": true; --no-host and
+            "host_circle": false leave it out. The host is our own drawn character: never an AI-generated person
+            on a campaign post (Reach bans AI content)
+One unbroken stretch of one source, like every clip: no cuts, no joins.
 
-Clips are listed in <campaign>\fill.json:
-  [{"id": "L4_wasted_rage", "src": "m07", "start": 51.7, "end": 72.2, "cam": [0.01, 0, 0.25, 0.26],
-    "game_x": 500, "hook": ["LACY GOT WASTED", "AND HE LOST IT"], "words": [[52.6, 53.0, "NO!"], ...],
-    "handle": "@lacy", "end_card": ["FULL STREAM ON TWITCH", "twitch.tv/lacy"],
-    "host_circle": {"video": "hosts/frameloots/reactions/shock_male_trim.mp4", "crop": [50, 240, 620],
-                    "at": [36, 738], "size": 236, "until": 3.7}}]
-Writes clips\<id>.mp4 (and clips\<id>_nohost.mp4 with --no-host) plus clips\<id>.fill.json with every text box.
+A clip is drawn this way when its edit.json entry says "layout": "fill", or says "layout": "stack" and the channel
+has "stream_layout": "fill" in channels.json (a clip keeps the old strip look with "stream_layout": "stack").
+It reads the same edit.json fields as a stack clip: beats (src, start, end, words), cam, hook ("hook_lines" to
+choose the line break), plus the ones above. Writes clips\<id>.mp4 and the clip's text boxes into
+clips\layout.json, so finish.py, frame_check.py and predict.py check it like any other clip.
 """
 from __future__ import annotations
 
@@ -43,7 +47,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import campaign  # noqa: E402
 import fonts  # noqa: E402
-from edit_viral import VIOLENT_CAPTION, explicit  # noqa: E402
+import host as hostmod  # noqa: E402
 
 W, H, FPS = 1080, 1920, 30
 CAM_H, LINE, BAR = 698, 4, 12
@@ -51,9 +55,32 @@ GAME_Y = CAM_H + LINE
 GAME_H = H - GAME_Y - BAR                     # 1206
 YELLOW, WHITE, BLACK = (255, 221, 0), (255, 255, 255), (0, 0, 0)
 CAP_Y = GAME_Y + int(0.30 * GAME_H)           # centre line of the captions: the upper third of the game
+CAP_MAX_W = 712                               # the apps' button column covers the right of the lower half
 SAFE_BOTTOM = 1497                            # Instagram's own caption block starts under this
+HOOK_TOP = CAM_H - 178                        # the hook's band along the bottom of the facecam
+CIRCLE, CIRCLE_AT, CIRCLE_S = 236, (48, GAME_Y + 36), 3.7
 _MONT = "/usr/share/fonts/opentype/montserrat/Montserrat-Black.otf"
 FONT = os.environ.get("CLIPPER_FONT_FILL") or (_MONT if Path(_MONT).exists() else fonts.font("black"))
+
+
+def load(p: Path, default):
+    try:
+        return json.loads(p.read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def wants(root: Path, clip: dict) -> bool:
+    """Is this clip drawn in the fill look: its own "layout": "fill", or a stack clip of a channel whose
+    channels.json entry says "stream_layout": "fill" (the clip's own "stream_layout": "stack" keeps the strip)."""
+    if clip.get("layout") == "fill":
+        return True
+    if clip.get("layout") != "stack" or clip.get("stream_layout") == "stack":
+        return False
+    ch = load(root / "rules.json", {}).get("channel")
+    chans = load(ROOT / "channels.json", [])
+    chans = chans if isinstance(chans, list) else [dict(v, id=k) for k, v in chans.items()]
+    return any(c.get("id") == ch and c.get("stream_layout") == "fill" for c in chans)
 
 
 def font(size: int):
@@ -65,39 +92,54 @@ def canvas():
     return img, ImageDraw.Draw(img)
 
 
+def line_w(parts: list[tuple[str, tuple, int]], gap: int = 18) -> float:
+    d = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    return sum(d.textlength(t, font=font(s)) for t, _, s in parts) + gap * (len(parts) - 1)
+
+
 def line(d, cy: int, parts: list[tuple[str, tuple, int]], stroke: int, gap: int = 18) -> list[int]:
     """One centred line of words, each with its own colour and size. Returns its box [x0, y0, x1, y1]."""
-    fs = [font(s) for _, _, s in parts]
-    ws = [d.textlength(t, font=f) for (t, _, _), f in zip(parts, fs)]
-    total = sum(ws) + gap * (len(parts) - 1)
+    total = line_w(parts, gap)
     x, top, bot = (W - total) / 2, cy, cy
-    for (t, col, s), f, w in zip(parts, fs, ws):
+    for t, col, s in parts:
+        f = font(s)
         d.text((x, cy), t, font=f, fill=col, stroke_width=stroke, stroke_fill=BLACK, anchor="lm")
         top, bot = min(top, cy - s * 0.5), max(bot, cy + s * 0.5)
-        x += w + gap
+        x += d.textlength(t, font=f) + gap
     return [int((W - total) / 2 - stroke), int(top - stroke), int((W + total) / 2 + stroke), int(bot + stroke)]
 
 
 def clean(word: str) -> str | None:
     """A caption word in capitals, or None when it must not be shown (swear words, violent words)."""
+    from edit_viral import VIOLENT_CAPTION, explicit
     core = re.sub(r"[^\w'%]", "", word).lower()
     if not core or explicit(core) or core in VIOLENT_CAPTION:
         return None
     return word.strip().strip(",.").upper()
 
 
+def card_parts(words: list[str], on: int, scale: float = 1.0) -> list[tuple[str, tuple, int]]:
+    return [(w, YELLOW if i == on else WHITE, int((92 if i == on else 80) * scale)) for i, w in enumerate(words)]
+
+
+def fits(words: list[str]) -> bool:
+    return max(line_w(card_parts(words, k)) for k in range(len(words))) + 18 <= CAP_MAX_W
+
+
 def cards(words: list, s0: float, dur: float) -> list[dict]:
-    """Group the words into cards of at most three (a pause or a full stop starts a new one). Each card is on from
-    its first word to its last (held a moment, never into the next card), one picture per word being said."""
-    ws = [[w[0] - s0, w[1] - s0, clean(w[2]), w[2]] for w in sorted(words) if 0 <= w[0] - s0 < dur]
+    """Group the words into cards of at most three that fit the caption width (a pause, a full stop or a word that
+    isn't shown starts a new one). Each card is on from its first word to its last (held a moment, never into the
+    next card), one picture per word being said: only one line of text is on screen at a time."""
+    ws = [[w[0] - s0, w[1] - s0, clean(w[2]), w[2]] for w in sorted(words, key=lambda w: w[0]) if 0 <= w[0] - s0 < dur]
     groups, cur = [], []
-    for k, w in enumerate(ws):
-        if w[2] is None:                       # a word that isn't shown also ends the card: no "JUST ... RAGE" gap
+    for w in ws:
+        if w[2] is None:
             if cur:
                 groups.append(cur)
             cur = []
             continue
-        if cur and (len(cur) == 3 or w[0] - cur[-1][1] > 0.55 or re.search(r"[.!?]$", cur[-1][3])):
+        if cur and (len(cur) == 3 or w[0] - cur[-1][1] > 0.55 or re.search(r"[.!?]$", cur[-1][3])
+                    or not fits([x[2] for x in cur] + [w[2]])):
             groups.append(cur)
             cur = []
         cur.append(w)
@@ -114,76 +156,122 @@ def cards(words: list, s0: float, dur: float) -> list[dict]:
     return out
 
 
-def circle_mask(size: int, tmp: Path) -> tuple[Path, Path]:
-    m = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(m).ellipse([0, 0, size - 1, size - 1], fill=255)
-    ring = Image.new("RGBA", (size + 12, size + 12), (0, 0, 0, 0))
-    ImageDraw.Draw(ring).ellipse([3, 3, size + 8, size + 8], outline=WHITE, width=6)
-    m.save(tmp / "mask.png")
-    ring.save(tmp / "ring.png")
-    return tmp / "mask.png", tmp / "ring.png"
+def hook_lines(clip: dict) -> list[str]:
+    """The hook as one or two lines of capitals: "hook_lines" as given, else the hook without its "*" marks and
+    emoji, broken near the middle when it is longer than three words."""
+    if clip.get("hook_lines"):
+        return [str(h).upper() for h in clip["hook_lines"]][:2]
+    txt = re.sub(r"[*☀-➿️‍]|[\U0001F000-\U0001FAFF]", "", clip.get("hook") or "")
+    ws = txt.upper().split()
+    if len(ws) <= 3:
+        return [" ".join(ws)] if ws else []
+    k = min(range(1, len(ws)), key=lambda i: abs(len(" ".join(ws[:i])) - len(" ".join(ws[i:]))))
+    return [" ".join(ws[:k]), " ".join(ws[k:])]
 
 
-def render(root: Path, c: dict, with_host: bool = True) -> Path:
-    src = root / "source" / f"{c['src']}.mp4"
-    s0, dur = float(c["start"]), float(c["end"]) - float(c["start"])
+def take(root: Path, clip: dict) -> tuple[str, float, float, list]:
+    """The clip's one stretch of one source and its words. A clip whose beats jump is refused: no cuts, no joins."""
+    bs = clip["beats"]
+    for a, b in zip(bs, bs[1:]):
+        if b["src"] != a["src"] or abs(float(b["start"]) - float(a["end"])) > 0.05:
+            sys.exit(f"{clip['id']}: beats jump from {a['src']} {a['end']} to {b['src']} {b['start']}: a clip is one "
+                     "unbroken stretch of the source")
+    return bs[0]["src"], float(bs[0]["start"]), float(bs[-1]["end"]), [w for b in bs for w in b.get("words") or []]
+
+
+def host_circle(root: Path, clip: dict, rules: dict, allow: bool) -> dict | None:
+    """The page's drawn host for the corner circle, or None. The clip's "host_circle" decides, else the campaign's
+    host setting (rules.json "host", else the page default)."""
+    want = clip.get("host_circle")
+    if not allow or want is False:
+        return None
+    if want is None and not hostmod.host_on(rules)[0]:
+        return None
+    folder = hostmod.HOSTS / str(rules.get("channel"))
+    cfg = load(folder / "host.json", None)
+    if not cfg:
+        sys.exit(f"{clip['id']}: the host circle is on, but there is no hosts\\{rules.get('channel')}\\host.json")
+    return {"idle": folder / cfg.get("idle", "idle.png"), "talk": folder / cfg.get("talk", "talk.png"),
+            "until": float(clip.get("host_circle_s", CIRCLE_S)), "name": cfg.get("name")}
+
+
+def render(root: Path, clip: dict, with_host: bool = True) -> Path:
+    rules = load(root / "rules.json", {})
+    name, s0, e0, words = take(root, clip)
+    src, dur = root / "source" / f"{name}.mp4", e0 - s0
     pr = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                                     "stream=width,height", "-of", "json", str(src)], capture_output=True, text=True).stdout)
     sw, sh = pr["streams"][0]["width"], pr["streams"][0]["height"]
-    cx, cy, cw, ch = (c["cam"][0] * sw, c["cam"][1] * sh, c["cam"][2] * sw, c["cam"][3] * sh)
-    want = W / CAM_H                              # crop the facecam to the panel's shape, centred
+    cam = clip.get("cam")
+    if not cam:
+        sys.exit(f"{clip['id']}: a fill clip needs \"cam\": [x, y, w, h] (the streamer's facecam in the source, 0-1)")
+    cx, cy, cw, ch = cam[0] * sw, cam[1] * sh, cam[2] * sw, cam[3] * sh
+    want = W / CAM_H                              # crop the facecam to the panel's shape
     if cw / ch > want:
         nx = ch * want
-        cx, cw = cx + (cw - nx) / 2, nx
+        cx, cw = cx + (cw - nx) * float(clip.get("cam_focus_x", 0.5)), nx
     else:
         ny = cw / want
-        cy, ch = cy + (ch - ny) * float(c.get("cam_focus_y", 0.5)), ny
+        cy, ch = cy + (ch - ny) * float(clip.get("cam_focus_y", 0.5)), ny
     gw = sh * W / GAME_H                          # the game: full height, the width that fills the panel
-    gx = min(max(0, float(c.get("game_x", (sw - gw) / 2))), sw - gw)
+    gx = (sw - gw) / 2
+    if cam[0] * sw < gx < (cam[0] + cam[2]) * sw:               # the streamer's own cam at the left edge: step off it
+        gx = (cam[0] + cam[2]) * sw
+    elif cam[0] * sw < gx + gw < (cam[0] + cam[2]) * sw:        # ... or at the right edge
+        gx = cam[0] * sw - gw
+    gx = min(max(0.0, float(clip.get("game_x", gx))), sw - gw)
     tmp = Path(tempfile.mkdtemp(prefix="fill_"))
-    layout, inputs, chain = [], [], []
-    host = c.get("host_circle") if with_host else None
+    layout, inputs = [], []
 
-    def add(img: Image.Image, name: str, t0: float, t1: float, box: list[int] | None) -> None:
-        p = tmp / f"{len(inputs):03d}_{name}.png"
+    def add(img: Image.Image, card: str, t0: float, t1: float, box: list[int], timed: bool = True) -> None:
+        p = tmp / f"{len(inputs):03d}_{card}.png"
         img.save(p)
         inputs.append((p, t0, t1))
-        if box:
-            layout.append({"name": name, "box": box, "t": [round(t0, 3), round(t1, 3)]})
+        layout.append({"card": card, "box": box, **({"t": [round(t0, 3), round(t1, 3)]} if timed else {})})
 
-    hook = [h.upper() for h in c.get("hook") or []][:2]
+    hook = hook_lines(clip)
     if hook:
         img, d = canvas()
-        boxes = [line(d, CAM_H - 128 + 68 * k + (68 if len(hook) == 1 else 0), [(h, WHITE, 56)], 7) for k, h in enumerate(hook)]
-        add(img, "hook", 0, dur, [min(b[0] for b in boxes), boxes[0][1], max(b[2] for b in boxes), boxes[-1][3]])
-    end = c.get("end_card")
-    end_t = dur - float(c.get("end_card_s", 1.2)) if end else dur
-    for k, card in enumerate(cards(c.get("words") or [], s0, end_t)):
+        size = 56
+        while size > 36 and max(line_w([(h, WHITE, size)]) for h in hook) + 14 > CAP_MAX_W + 120:
+            size -= 2
+        boxes = [line(d, CAM_H - 128 + 68 * k + (34 if len(hook) == 1 else 0), [(h, WHITE, size)], 7) for k, h in enumerate(hook)]
+        add(img, "hook", 0, dur, [min(b[0] for b in boxes), boxes[0][1], max(b[2] for b in boxes), boxes[-1][3]], timed=False)
+    end = clip.get("end_card") or rules.get("end_card")
+    end_t = dur - float(clip.get("end_card_s", 1.2)) if end else dur
+    for k, card in enumerate(cards(words, s0, end_t)):
         img, d = canvas()
-        parts = [(w, YELLOW if i == card["on"] else WHITE, 92 if i == card["on"] else 80) for i, w in enumerate(card["words"])]
-        box = line(d, CAP_Y, parts, 9)
-        if box[2] - box[0] > W - 80:              # too wide for the screen: smaller, never off the edge
-            img, d = canvas()
-            box = line(d, CAP_Y, [(w, col, int(s * 0.8)) for w, col, s in parts], 8)
-        add(img, f"cap{k}", card["t"][0], min(card["t"][1], end_t), box)
-    if c.get("handle"):
+        parts = card_parts(card["words"], card["on"])
+        scale = min(1.0, (CAP_MAX_W - 18) / line_w(parts))          # one long word: smaller, never past the column
+        box = line(d, CAP_Y, card_parts(card["words"], card["on"], scale) if scale < 1 else parts, 9)
+        add(img, f"cap_0_{k}", card["t"][0], min(card["t"][1], end_t), box)
+    handle = clip.get("handle") or rules.get("handle")
+    if handle:
         img, d = canvas()
         f = font(40)
-        tw = d.textlength(c["handle"], font=f)
-        logo = 96 if c.get("logo") else 0
+        tw = d.textlength(handle, font=f)
+        logo = 96 if clip.get("logo") else 0
         pw, ph = int(tw) + 72 + logo, 96
-        x0, y0 = (W - pw) // 2, int(c.get("handle_y", SAFE_BOTTOM - 8 - ph))
+        x0, y0 = (W - pw) // 2, int(clip.get("handle_y", SAFE_BOTTOM - 8 - ph))
         d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], 16, fill=(14, 14, 18, 235))
         if logo:
             d.rounded_rectangle([x0, y0, x0 + logo, y0 + ph], 16, fill=(145, 70, 255, 255))
             d.polygon([(x0 + 36, y0 + 28), (x0 + 36, y0 + 68), (x0 + 68, y0 + 48)], fill=WHITE)
-        d.text((x0 + logo + 36, y0 + ph // 2), c["handle"], font=f, fill=WHITE, anchor="lm")
-        add(img, "handle", 0, dur, [x0, y0, x0 + pw, y0 + ph])
+        d.text((x0 + logo + 36, y0 + ph // 2), handle, font=f, fill=WHITE, anchor="lm")
+        add(img, "handle", 0, dur, [x0, y0, x0 + pw, y0 + ph], timed=False)
     if end:
         img, d = canvas()
-        b1 = line(d, GAME_Y + 92, [(end[0].upper(), WHITE, 50)], 6)
-        b2 = line(d, GAME_Y + 160, [(end[1], YELLOW, 44)], 6) if len(end) > 1 else b1
-        add(img, "end_card", end_t, dur, [min(b1[0], b2[0]), b1[1], max(b1[2], b2[2]), b2[3]])
+        b1 = line(d, GAME_Y + 92, [(str(end[0]).upper(), WHITE, 50)], 6)
+        b2 = line(d, GAME_Y + 160, [(str(end[1]), YELLOW, 44)], 6) if len(end) > 1 else b1
+        add(img, "endcard", end_t, dur, [min(b1[0], b2[0]), b1[1], max(b1[2], b2[2]), b2[3]])
+    hc = host_circle(root, clip, rules, with_host)
+    if hc:
+        hx, hy = clip.get("host_circle_at", CIRCLE_AT)
+        swap = min(0.35, hc["until"] / 3)                        # it looks, then its surprised face
+        for key, t0, t1 in (("idle", 0.0, swap), ("talk", swap, hc["until"])):
+            img, _ = canvas()
+            img.alpha_composite(Image.open(hc[key]).convert("RGBA").resize((CIRCLE, CIRCLE), Image.LANCZOS), (hx, hy))
+            add(img, f"host_{key}", t0, t1, [hx, hy, hx + CIRCLE, hy + CIRCLE])
 
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{s0:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
     for p, _, _ in inputs:
@@ -197,33 +285,33 @@ def render(root: Path, c: dict, with_host: bool = True) -> Path:
           "[cam][ln][game][track]vstack=inputs=4[v0]",
           f"[v0][fill]overlay=x='-W+W*t/{dur:.3f}':y={H - BAR}[v1]"]
     last = "v1"
-    for k, (_, t0, t1) in enumerate(inputs):
+    for k, (_, t0, t1) in enumerate(inputs):                    # half-open: one card ends as the next begins
         fc.append(f"[{last}][{k + 1}:v]overlay=0:0:enable='gte(t,{t0:.3f})*lt(t,{t1:.3f})'[o{k}]")
         last = f"o{k}"
-    if host:
-        n = len(inputs) + 1
-        size, (hx, hy), until = int(host.get("size", 236)), host.get("at", [36, GAME_Y + 36]), float(host.get("until", 3.7))
-        mask, ring = circle_mask(size, tmp)
-        x, y, s = host.get("crop", [0, 0, 720])
-        cmd += ["-i", str(ROOT / host["video"]), "-loop", "1", "-t", f"{dur:.3f}", "-i", str(mask),
-                "-loop", "1", "-t", f"{dur:.3f}", "-i", str(ring)]
-        fc += [f"[{n}:v]fps={FPS},crop={s}:{s}:{x}:{y},scale={size}:{size}:flags=lanczos,format=rgba[hv]",
-               f"[{n + 1}:v]format=gray,scale={size}:{size}[hm]", "[hv][hm]alphamerge[hc]",
-               f"[{last}][hc]overlay={hx}:{hy}:enable='lt(t,{until:.3f})':eof_action=pass[h1]",
-               f"[h1][{n + 2}:v]overlay={hx - 6}:{hy - 6}:enable='lt(t,{until:.3f})'[h2]"]
-        last = "h2"
-        layout.append({"name": "host_circle", "box": [hx, hy, hx + size, hy + size], "t": [0, until]})
-    out = root / "clips" / (f"{c['id']}.mp4" if with_host or not c.get("host_circle") else f"{c['id']}_nohost.mp4")
+    out = root / "clips" / f"{clip['id']}.mp4"
     out.parent.mkdir(exist_ok=True)
-    cmd += ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "0:a", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
-            "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac",
-            "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", "-t", f"{dur:.3f}", str(out)]
+    cmd += ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "0:a", "-c:v", "libx264", "-preset", "slow",
+            "-crf", "15", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-movflags", "+faststart", "-t", f"{dur:.3f}", str(out)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
-        sys.exit(f"ffmpeg failed for {c['id']}:\n{r.stderr[-1500:]}")
-    out.with_suffix(".fill.json").write_text(json.dumps({
-        "id": c["id"], "src": c["src"], "span": [s0, s0 + dur], "panels": {"cam": [0, 0, W, CAM_H], "game": [0, GAME_Y, W, GAME_Y + GAME_H]},
-        "cards": layout}, indent=1, ensure_ascii=False), encoding="utf-8")
+        sys.exit(f"ffmpeg failed for {clip['id']}:\n{r.stderr[-1500:]}")
+    # where the text sits, for finish.py and frame_check.py. The face is looked for above the hook; the game is not
+    # marked as protected: in this look the captions sit on it by design
+    layout.append({"card": "face", "protected": "face", "box": [0, 0, W, HOOK_TOP]})
+    lp = root / "clips" / "layout.json"
+    lay = load(lp, {})
+    lay[clip["id"]] = layout
+    lp.write_text(json.dumps(lay, indent=1), encoding="utf-8")
+    mb = out.stat().st_size / 1e6
+    sizes = load(root / "clips" / "sizes.json", {})
+    sizes[clip["id"]] = {"mb": round(mb, 1), "seconds": round(dur, 1), "upload": "claude" if mb * 1e6 <= 10 * 1024 * 1024 else "manual"}
+    (root / "clips" / "sizes.json").write_text(json.dumps(sizes, indent=1), encoding="utf-8")
+    used = load(root / "clips" / "host_used.json", {})
+    used[clip["id"]] = {"host": bool(hc), "voice": False, "corner": "circle, game top-left" if hc else None}
+    (root / "clips" / "host_used.json").write_text(json.dumps(used, indent=1), encoding="utf-8")
+    print(f"made {out.name}: {dur:.1f}s, one take, fill look, {mb:.1f} MB"
+          + (f", {hc['name']} in the corner circle for {hc['until']:g} s" if hc else ", no host"))
     return out
 
 
@@ -233,10 +321,10 @@ def main() -> None:
         sys.exit(__doc__)
     root = campaign.resolve(a[0])
     want = [x for x in a[1:] if not x.startswith("--")]
-    for c in json.loads((root / "fill.json").read_text(encoding="utf-8")):
-        if want and c["id"] not in want:
+    for c in load(root / "edit.json", []):
+        if (want and not any(c["id"].startswith(w) for w in want)) or not wants(root, c):
             continue
-        print("wrote", render(root, c, with_host="--no-host" not in a))
+        render(root, c, with_host="--no-host" not in a)
 
 
 if __name__ == "__main__":
