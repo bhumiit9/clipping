@@ -197,5 +197,10 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   without stretching (`"crop_y"` picks the band of a vertical clip: the screen is landscape, so a phone shot shows
   only about a third of its height), the green floor glow replaced by light in the clip's own colours, the hook
   above the screen and the host with its line below it, no text on the screen. First made for the Strangers clip
-  (E2d, "Put Strangers on D", 2 Dec 2026), as a preview: no clip goes out on the frame until he has seen it.
+  ("Put Strangers on D", 2 Dec 2026). His picks on that preview, the pattern for the next clip on the frame: no
+  host (`"host": false`; "remove host") and a big eye-catching hook (`"hook_style": "big"`: the same words in big
+  capitals on two or three lines above the screen, key words yellow; "make hooks that catch people eyes"), with
+  the wording still taken only from the campaign's own text list when it has one. The kept version is
+  `E2d_b_biggest_flex` ("HEARING THIS LIVE IS MY BIGGEST FLEX"); it is not posted. No clip goes out on the frame
+  until he has seen it and that campaign's rules have been checked for AI-made backgrounds.
   The picture is AI-generated (his own, made in ElevenLabs): never on a campaign whose rules ban AI visuals.
