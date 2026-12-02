@@ -14,7 +14,8 @@ vertical room with one landscape green screen; measurements in loud_green.json).
   hook      one line above the screen, small, the whole clip (text only from the campaign's own list when it has
             one: rules.json "onscreen_text")
   host      the page's drawn host below the screen at the left with its one line beside it for the first seconds
-            (plan\host_lines.json "intro"), captions only; off when the campaign's host is off
+            (plan\host_lines.json "intro"), captions only; off when the campaign's host is off or the clip says
+            "host": false
 No captions over singing: lyrics are never put on screen. No text on the screen itself (finish.py checks it).
 The frame pictures are AI-generated (the user's own): never for a campaign whose rules ban AI visuals; this
 refuses a campaign with "ai_visuals_banned".
@@ -130,7 +131,7 @@ def render(root: Path, clip: dict) -> Path:
         bottom = ev.rich(d, top, hook, size, stroke=6, max_w=712)
         box = img.getbbox() or [0, top, W, bottom]
         add(img, "hook", 0, dur, list(box), timed=False)
-    h = hostmod.setup(root) if hostmod.host_on(rules)[0] else None
+    h = hostmod.setup(root) if clip.get("host", True) is not False and hostmod.host_on(rules)[0] else None   # clip "host": false: none
     if h:
         cfg, line = h["cfg"], (h["lines"].get(clip["id"]) or {}).get("intro") or ""
         hx, hy = max(64, x0), y1 + 44
