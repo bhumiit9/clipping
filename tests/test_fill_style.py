@@ -80,6 +80,44 @@ class Wants(unittest.TestCase):
             fs.take(self.root, clip)
 
 
+class HostCircle(unittest.TestCase):
+    """What sits in the corner circle: the page's reaction video (AI-generated) or the drawn host."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hosts, fs.hostmod.HOSTS = fs.hostmod.HOSTS, self.tmp
+        d = self.tmp / "page"
+        (d / "reactions").mkdir(parents=True)
+        (d / "reactions" / "shock.mp4").write_bytes(b"x")
+        (d / "host.json").write_text(json.dumps({"name": "Loot", "default_on": True, "circle_video": "reactions/shock.mp4",
+                                                 "circle_crop": [1, 2, 3]}))
+
+    def tearDown(self):
+        fs.hostmod.HOSTS = self.hosts
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def pick(self, clip, **rules):
+        return fs.host_circle(self.tmp, {"id": "c", **clip}, {"channel": "page", **rules}, True)
+
+    def test_the_reaction_video_is_the_default_and_marked_ai(self):
+        hc = self.pick({})
+        self.assertTrue(hc["ai"])
+        self.assertEqual(hc["crop"], [1, 2, 3])
+
+    def test_a_campaign_that_bans_ai_gets_it_only_when_the_clip_asks(self):
+        self.assertIsNone(self.pick({}, ai_visuals_banned=True))
+        self.assertIsNone(self.pick({"host_circle": True}, ai_visuals_banned=True))
+        self.assertTrue(self.pick({"host_circle": "ai"}, ai_visuals_banned=True)["ai"])
+
+    def test_drawn_host_and_off(self):
+        hc = self.pick({"host_circle": "drawn"}, ai_visuals_banned=True)
+        self.assertNotIn("video", hc)
+        self.assertTrue(str(hc["talk"]).endswith("talk.png"))
+        self.assertIsNone(self.pick({"host_circle": False}))
+        self.assertIsNone(self.pick({}, host=False))                     # the campaign's host is off
+        self.assertTrue(self.pick({"host_circle": True}, host=False)["ai"])
+
+
 class FinishChecks(unittest.TestCase):
     FACE = {"card": "face", "protected": "face", "box": [0, 0, 1080, fs.HOOK_TOP]}
 

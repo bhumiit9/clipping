@@ -68,8 +68,8 @@ Commands: `/go`, `/new-campaign`, `/daily-clips`.
 3. **Story arc.** Moments of 10 s or more are checked for shape: open high, spike within 10 s, keep peaking,
    no flat stretch over 6 s.
 4. **Edit** (`edit_viral.py`; for @frameloots stream clips `fill_style.py`, the fill look: facecam on top, the
-   game filling the rest, hook along the bottom of the facecam, big word captions on the game, the drawn host in
-   a small corner circle for the first 3.7 s; set per channel with `"stream_layout": "fill"` in `channels.json`):
+   game filling the rest, hook along the bottom of the facecam, big word captions on the game, the page's reaction video (or drawn host)
+   in a small corner circle for the first 3.7 s; set per channel with `"stream_layout": "fill"` in `channels.json`):
    captions in their own strip by default (small, one line, never on the creator's
    face, the gameplay or the picture; between facecam and game on stack clips, a bottom bar right under the
    picture otherwise; the hook (at most four words) and the page host sit in the strip; `frame_check.py` makes

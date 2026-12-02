@@ -10,5 +10,11 @@
  "tts_cmd": null,
  "style": "chest",
  "default_on": true,
- "default_note": "On for every @frameloots clip, campaign and organic, from 2026-12-01. A brief that forbids added edits or overlays sets \"host\": false in its rules.json. Campaign clips stay captions-only. Since 2 Dec 2026 stream clips use the fill look (reels/fill_style.py): Loot sits in a small circle in the game's top-left corner for the first 3.7 s (idle, then its surprised face), captions-only."
+ "default_note": "On for every @frameloots clip, campaign and organic, from 2026-12-01. A brief that forbids added edits or overlays sets \"host\": false in its rules.json. Campaign clips stay captions-only. Since 2 Dec 2026 stream clips use the fill look (reels/fill_style.py) with the host in a small circle in the game's top-left corner for the first 3.7 s: the user's AI-generated reaction video (circle_video; his call, 2 Dec: \"go with human ai clip that i gave\"). Posts with it carry the AI label; on a campaign that bans AI visuals it goes only on a clip that says \"host_circle\": \"ai\".",
+ "circle_video": "reactions/shock_male_trim.mp4",
+ "circle_crop": [
+  50,
+  240,
+  620
+ ]
 }

@@ -17,11 +17,16 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
             block. No platform logo: Reach pools ban logos ("logo": true adds a purple block only if a brief asks)
   end card  "end_card": ["FULL STREAM ON TWITCH", "twitch.tv/<name>"] (clip or rules.json) for the last second
   bar       a yellow progress bar along the bottom
-  host      the page's drawn host (hosts\<channel>\idle.png, then talk.png: its surprised face) in a small circle
-            in the game's top-left corner for the first 3.7 s ("host_circle_s"). On when the campaign's host is on
-            (rules.json "host", else the page default) or the clip says "host_circle": true; --no-host and
-            "host_circle": false leave it out. The host is our own drawn character: never an AI-generated person
-            on a campaign post (Reach bans AI content)
+  host      a small circle in the game's top-left corner for the first 3.7 s ("host_circle_s"): the page's
+            reaction video when hosts\<channel>\host.json names one ("circle_video", with "circle_crop": [x, y,
+            size]; @frameloots: the user's own AI-generated host reacting, his call on 2 Dec 2026: "go with human ai
+            clip that i gave"), else the drawn host (idle.png, then talk.png: its surprised face). On when the
+            campaign's host is on (rules.json "host", else the page default) or the clip says "host_circle": true;
+            "host_circle": "drawn" picks the drawn host, false and --no-host leave it out.
+            The reaction video is AI-generated: every post with it carries the AI label (the clip is listed with
+            "ai": true in clips\host_used.json). A campaign whose rules.json says "ai_visuals_banned" (Reach) gets it
+            only on a clip that says "host_circle": "ai", set when the user asks for it on that clip; otherwise the
+            circle is left out there and the render says so
 One unbroken stretch of one source, like every clip: no cuts, no joins.
 
 A clip is drawn this way when its edit.json entry says "layout": "fill", or says "layout": "stack" and the channel
@@ -180,8 +185,9 @@ def take(root: Path, clip: dict) -> tuple[str, float, float, list]:
 
 
 def host_circle(root: Path, clip: dict, rules: dict, allow: bool) -> dict | None:
-    """The page's drawn host for the corner circle, or None. The clip's "host_circle" decides, else the campaign's
-    host setting (rules.json "host", else the page default)."""
+    """What goes in the corner circle, or None: {"video", "crop"} for the page's reaction video, {"idle", "talk"}
+    for the drawn host. The clip's "host_circle" decides, else the campaign's host setting (rules.json "host", else
+    the page default)."""
     want = clip.get("host_circle")
     if not allow or want is False:
         return None
@@ -190,9 +196,18 @@ def host_circle(root: Path, clip: dict, rules: dict, allow: bool) -> dict | None
     folder = hostmod.HOSTS / str(rules.get("channel"))
     cfg = load(folder / "host.json", None)
     if not cfg:
-        sys.exit(f"{clip['id']}: the host circle is on, but there is no hosts\\{rules.get('channel')}\\host.json")
-    return {"idle": folder / cfg.get("idle", "idle.png"), "talk": folder / cfg.get("talk", "talk.png"),
-            "until": float(clip.get("host_circle_s", CIRCLE_S)), "name": cfg.get("name")}
+        sys.exit(f"{clip['id']}: the host circle is on, but hosts/{rules.get('channel')}/host.json is missing")
+    out = {"until": float(clip.get("host_circle_s", CIRCLE_S)), "name": cfg.get("name")}
+    video = folder / cfg["circle_video"] if cfg.get("circle_video") else None
+    if want != "drawn" and video:
+        if not video.exists():
+            sys.exit(f"{clip['id']}: the circle's reaction video is missing: {video} (kept out of git: copy it back)")
+        if rules.get("ai_visuals_banned") and want != "ai":
+            print(f"   {clip['id']}: no host circle: this campaign bans AI-generated visuals and the circle's video is "
+                  'AI-generated ("host_circle": "ai" only when the user asks for it on this clip, "drawn" for the drawn host)')
+            return None
+        return {**out, "video": video, "crop": cfg.get("circle_crop") or [0, 0, 720], "ai": True}
+    return {**out, "idle": folder / cfg.get("idle", "idle.png"), "talk": folder / cfg.get("talk", "talk.png")}
 
 
 def render(root: Path, clip: dict, with_host: bool = True) -> Path:
@@ -265,8 +280,8 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         b2 = line(d, GAME_Y + 160, [(str(end[1]), YELLOW, 44)], 6) if len(end) > 1 else b1
         add(img, "endcard", end_t, dur, [min(b1[0], b2[0]), b1[1], max(b1[2], b2[2]), b2[3]])
     hc = host_circle(root, clip, rules, with_host)
-    if hc:
-        hx, hy = clip.get("host_circle_at", CIRCLE_AT)
+    hx, hy = clip.get("host_circle_at", CIRCLE_AT)
+    if hc and not hc.get("video"):
         swap = min(0.35, hc["until"] / 3)                        # it looks, then its surprised face
         for key, t0, t1 in (("idle", 0.0, swap), ("talk", swap, hc["until"])):
             img, _ = canvas()
@@ -288,6 +303,24 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
     for k, (_, t0, t1) in enumerate(inputs):                    # half-open: one card ends as the next begins
         fc.append(f"[{last}][{k + 1}:v]overlay=0:0:enable='gte(t,{t0:.3f})*lt(t,{t1:.3f})'[o{k}]")
         last = f"o{k}"
+    if hc and hc.get("video"):                                  # the reaction video, cut to a circle with a white ring
+        n = len(inputs) + 1
+        mask = Image.new("L", (CIRCLE, CIRCLE), 0)
+        ImageDraw.Draw(mask).ellipse([0, 0, CIRCLE - 1, CIRCLE - 1], fill=255)
+        ring = Image.new("RGBA", (CIRCLE + 12, CIRCLE + 12), (0, 0, 0, 0))
+        ImageDraw.Draw(ring).ellipse([3, 3, CIRCLE + 8, CIRCLE + 8], outline=WHITE, width=6)
+        mask.save(tmp / "mask.png")
+        ring.save(tmp / "ring.png")
+        x, y, sz = hc["crop"]
+        until = hc["until"]
+        cmd += ["-i", str(hc["video"]), "-loop", "1", "-t", f"{dur:.3f}", "-i", str(tmp / "mask.png"),
+                "-loop", "1", "-t", f"{dur:.3f}", "-i", str(tmp / "ring.png")]
+        fc += [f"[{n}:v]fps={FPS},crop={sz}:{sz}:{x}:{y},scale={CIRCLE}:{CIRCLE}:flags=lanczos,format=rgba[hv]",
+               f"[{n + 1}:v]format=gray,scale={CIRCLE}:{CIRCLE}[hm]", "[hv][hm]alphamerge[hcir]",
+               f"[{last}][hcir]overlay={hx}:{hy}:enable='lt(t,{until:.3f})':eof_action=pass[h1]",
+               f"[h1][{n + 2}:v]overlay={hx - 6}:{hy - 6}:enable='lt(t,{until:.3f})'[h2]"]
+        last = "h2"
+        layout.append({"card": "host_talk", "box": [hx, hy, hx + CIRCLE, hy + CIRCLE], "t": [0, round(until, 3)]})
     out = root / "clips" / f"{clip['id']}.mp4"
     out.parent.mkdir(exist_ok=True)
     cmd += ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "0:a", "-c:v", "libx264", "-preset", "slow",
@@ -308,10 +341,12 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
     sizes[clip["id"]] = {"mb": round(mb, 1), "seconds": round(dur, 1), "upload": "claude" if mb * 1e6 <= 10 * 1024 * 1024 else "manual"}
     (root / "clips" / "sizes.json").write_text(json.dumps(sizes, indent=1), encoding="utf-8")
     used = load(root / "clips" / "host_used.json", {})
-    used[clip["id"]] = {"host": bool(hc), "voice": False, "corner": "circle, game top-left" if hc else None}
+    used[clip["id"]] = {"host": bool(hc), "voice": False, "corner": "circle, game top-left" if hc else None,
+                        "ai": bool(hc and hc.get("ai"))}        # an AI-generated host: the post needs the AI label
     (root / "clips" / "host_used.json").write_text(json.dumps(used, indent=1), encoding="utf-8")
     print(f"made {out.name}: {dur:.1f}s, one take, fill look, {mb:.1f} MB"
-          + (f", {hc['name']} in the corner circle for {hc['until']:g} s" if hc else ", no host"))
+          + ((f", {'the AI reaction video' if hc.get('ai') else hc['name']} in the corner circle for {hc['until']:g} s"
+              + (" (AI-generated: the post needs the AI label)" if hc.get("ai") else "")) if hc else ", no host"))
     return out
 
 
