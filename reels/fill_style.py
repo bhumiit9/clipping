@@ -13,9 +13,12 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
   captions  the creator's words on the upper third of the game, up to three at a time, in capitals, never wider
             than 712 px (the apps' button column); the word being said is yellow and a little bigger. Swear words
             and violent words are never shown (edit_viral.py's lists). Game dialogue and lyrics stay out, as always
-  handle    "handle" (clip or rules.json; "handle": false on a clip leaves it out), the creator's handle in a dark
-            pill on the game, above the apps' caption block. No platform logo: Reach pools ban logos ("logo": true adds a purple block only if a brief asks)
-  end card  "end_card": ["FULL STREAM ON TWITCH", "twitch.tv/<name>"] (clip or rules.json) for the last second
+  handle    only when the campaign asks: "handle" (clip or rules.json; false on a clip leaves it out) draws the
+            creator's handle in a dark pill on the game, above the apps' caption block; "logo": true adds a purple
+            block beside it. The reference Reel was only for the idea (shape, captions, hook): its tags, credits
+            and logos are not copied, each campaign's own rules decide (the user's standing rule, 2 Dec 2026)
+  end card  only when the campaign asks: "end_card": ["FULL STREAM ON TWITCH", "twitch.tv/<name>"] (clip or
+            rules.json) for the last second
   bar       a yellow progress bar along the bottom
   host      a small circle in the game's top-left corner for the first 3.7 s ("host_circle_s"): the page's
             reaction video when hosts\<channel>\host.json names one ("circle_video", with "circle_crop": [x, y,

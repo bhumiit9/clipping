@@ -102,8 +102,7 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   that page only (`channels.json` `"stream_layout": "fill"`; a clip keeps the strip with `"stream_layout": "stack"`):
   facecam full width on top, the game filling everything below (cropped to fill), the hook in one or two lines of
   white capitals along the bottom of the facecam under the face, the creator's words on the upper third of the
-  game in big capitals (up to three at a time, at most 712 px wide, the spoken word yellow), the creator's handle
-  in a pill above y=1497 (no platform logo), "Full stream on Twitch" for the last second, a yellow progress bar,
+  game in big capitals (up to three at a time, at most 712 px wide, the spoken word yellow), a yellow progress bar,
   and the host in a small circle in the game's top-left corner for the first 3-4 seconds: the user's own AI-generated
   reaction video (`hosts\frameloots\reactions\shock_male_trim.mp4`, named in host.json as `circle_video`; his call,
   2 Dec 2026, after the drawn Loot was tried: "go with human ai clip that i gave"). Everything else still holds: one
@@ -114,6 +113,12 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   `"host_circle": "ai"`, which is set only when the user asks for it on that clip, and he is told again before such
   a clip is entered in the pool (`"host_circle": "drawn"` uses the drawn Loot, `false` no circle). @loudclipps and
   @clipscartell keep the strip look.
+- **The reference Reel was only for the idea** (the user's standing rule for @frameloots, 2 Dec 2026): the clip's
+  shape, the caption style and the hook style. Never copy its tags, credits or logos. Whether a streamer tag, a
+  credit line ("Full stream on Twitch") or any logo goes on a clip depends on that campaign's own rules: the fill
+  look draws a handle pill or an end card only when the campaign's rules.json (or the clip) sets `"handle"` /
+  `"end_card"` because its brief asks for or allows it, and a logo only with `"logo": true` on the same grounds.
+  With nothing set, none of them is drawn; the creator is named in the hook and the post caption.
 - Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and
   the action must be fully visible at every sampled point.
 - Page host (`reels\host.py`): rules.json `"host": true / false` decides per campaign; missing or null = the page's
