@@ -3,6 +3,9 @@ r"""Post approved clips through the platforms' official APIs: Instagram Reels (M
 
 usage: post_api.py check [channel]          are the keys there, do they work, how much posting quota is left
        post_api.py yt-auth <channel>        one-time Google sign-in for a YouTube channel (you approve in the browser)
+       post_api.py yt-auth <channel> --link / --finish "<address>"   the same sign-in when the browser is on another
+                                            machine (a cloud session): print the link, then finish from the address
+                                            the browser lands on
        post_api.py approve <campaign>       record the user's yes for this plan's posts (ONLY after they said yes)
        post_api.py status                   every approved post: waiting, due, posted, missed, blocked
        post_api.py run [--dry] [--grace 45] post what is due now; upload YouTube posts with their scheduled time
@@ -318,6 +321,66 @@ def yt_text(p: dict) -> tuple[str, list[str]]:
     return title or "Short", tags
 
 
+YT_SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+YT_REMOTE_REDIRECT = "http://127.0.0.1:8085"       # nothing listens there: the browser shows an error page, and
+                                                   # its address bar then holds the one-time code
+
+
+def yt_auth_link(channel: str) -> None:
+    """Step 1 of the sign-in when this script runs on another machine than the browser (a cloud session): print
+    the Google sign-in link. After allowing, the browser lands on an address starting with YT_REMOTE_REDIRECT
+    that won't load; that address goes to step 2 (yt-auth <channel> --finish "<address>")."""
+    import secrets as pysecrets
+    cid = secret("YT_CLIENT_ID")
+    if not cid:
+        sys.exit("set YT_CLIENT_ID and YT_CLIENT_SECRET first (setup\\API_POSTING.md)")
+    state = pysecrets.token_urlsafe(16)
+    (ROOT / ".env.yt_auth_state").write_text(json.dumps({"channel": channel, "state": state}), encoding="utf-8")
+    url = G_AUTH + "?" + urllib.parse.urlencode({
+        "client_id": cid, "redirect_uri": YT_REMOTE_REDIRECT, "response_type": "code", "access_type": "offline",
+        "prompt": "consent", "state": state, "scope": YT_SCOPE})
+    print(f"Open this link, sign in with the Google account that owns the channel for {channel}, pick that channel, "
+          f"and allow:\n{url}\n\nThe browser then lands on a page that won't load ({YT_REMOTE_REDIRECT}/?...). Copy "
+          "that whole address from the address bar and give it to:  post_api.py yt-auth " + channel + ' --finish "<address>"')
+
+
+def yt_auth_finish(channel: str, pasted: str) -> None:
+    """Step 2: trade the one-time code in the pasted address for the channel's sign-in and save it in .env (never
+    shown). The code works once, for a few minutes, and only together with the client secret."""
+    cid, cs = secret("YT_CLIENT_ID"), secret("YT_CLIENT_SECRET")
+    if not (cid and cs):
+        sys.exit("set YT_CLIENT_ID and YT_CLIENT_SECRET first (setup\\API_POSTING.md)")
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(pasted.strip()).query) if "://" in pasted else {"code": [pasted.strip()]}
+    if q.get("error"):
+        sys.exit(f"Google sign-in was not completed ({q['error'][0]})")
+    code = (q.get("code") or [""])[0]
+    if not code:
+        sys.exit("no code in that address: copy the whole address the browser landed on after allowing")
+    pend = load(ROOT / ".env.yt_auth_state", {})
+    if q.get("state") and pend.get("state") and q["state"][0] != pend["state"]:
+        sys.exit("that address is from another sign-in attempt: run yt-auth " + channel + " --link again and use the new one")
+    j, _ = http("POST", G_TOKEN, form={"client_id": cid, "client_secret": cs, "code": code, "grant_type": "authorization_code",
+                                       "redirect_uri": YT_REMOTE_REDIRECT})
+    if not j.get("refresh_token"):
+        sys.exit("Google returned no refresh token: remove the app's access at myaccount.google.com/permissions and try again")
+    name = f"YT_REFRESH_TOKEN__{ch_key(channel)}"
+    env = ROOT / ".env"
+    lines = [ln for ln in (env.read_text(encoding="utf-8-sig").splitlines() if env.exists() else []) if not ln.startswith(name + "=")]
+    env.write_text("\n".join(lines + [f"{name}={j['refresh_token']}"]) + "\n", encoding="utf-8")
+    (ROOT / ".env.yt_auth_state").unlink(missing_ok=True)
+    os.environ[name] = j["refresh_token"]
+    who = ""
+    try:
+        tok = yt_access(channel)
+        c, _ = http("GET", f"{G_API}/youtube/v3/channels", params={"part": "snippet", "mine": "true"}, headers={"Authorization": f"Bearer {tok}"})
+        names = [(i.get("snippet") or {}).get("customUrl") or (i.get("snippet") or {}).get("title") for i in c.get("items", [])]
+        who = " Signed in to: " + (", ".join(n for n in names if n) or "no channel found on that account")
+    except ApiError as e:
+        who = f" (couldn't read the channel name: {e})"
+    print(f"saved {name} in .env (not shown).{who}\nOn a cloud session .env is lost with the machine: copy that line's "
+          f"value into the environment's settings as {name}, then check with:  post_api.py check {channel}")
+
+
 def yt_auth(channel: str) -> None:
     import http.server
     import secrets as pysecrets
@@ -461,7 +524,12 @@ def main() -> int:
     if a[0] == "check":
         return cmd_check(a[1] if len(a) > 1 else None)
     if a[0] == "yt-auth" and len(a) > 1:
-        yt_auth(a[1])
+        if "--link" in a:
+            yt_auth_link(a[1])
+        elif "--finish" in a and a.index("--finish") + 1 < len(a):
+            yt_auth_finish(a[1], a[a.index("--finish") + 1])
+        else:
+            yt_auth(a[1])
         return 0
     if a[0] == "approve" and len(a) > 1:
         cmd_approve(ROOT / "campaigns" / a[1])

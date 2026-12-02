@@ -48,6 +48,15 @@ the Facebook-login kind.
    script saves the sign-in in `.env` by itself (`YT_REFRESH_TOKEN__MY_CHANNEL`) without showing it.
 6. `reels\post_api.py check my.channel` should print OK.
 
+   **No copy of the project on your own computer (cloud session only):** put `YT_CLIENT_ID` and `YT_CLIENT_SECRET`
+   in the cloud environment's settings first (step 7), then in a session on that environment Claude runs
+   `post_api.py yt-auth my.channel --link` and gives you a Google link. Open it in your browser, sign in, pick the
+   channel, allow. The browser then lands on a page that won't load, at an address starting with
+   `http://127.0.0.1:8085/?...`; copy that whole address and give it back, and Claude runs
+   `post_api.py yt-auth my.channel --finish "<address>"`. That address holds only a one-time code (it works once,
+   for a few minutes, and only together with the client secret), not a key. The sign-in is saved in the session's
+   `.env` without being shown; open that file yourself, copy the `YT_REFRESH_TOKEN__MY_CHANNEL` value into the
+   environment's settings, and it survives new sessions.
 7. Posting from a Claude cloud session too: add the same three values (`YT_CLIENT_ID`, `YT_CLIENT_SECRET`,
    `YT_REFRESH_TOKEN__MY_CHANNEL`) as environment variables in that environment's settings, the way the
    `IG_TOKEN__...` keys are set. Never paste them into chat and never commit them.

@@ -69,5 +69,59 @@ class Shorts(unittest.TestCase):
         self.assertEqual(res["status"], "scheduled")
 
 
+class RemoteSignIn(unittest.TestCase):
+    """yt-auth --link / --finish: the sign-in for a cloud session, with the browser on another machine."""
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self._root, self._http, self._secret = pa.ROOT, pa.http, pa.secret
+        pa.ROOT = self.tmp
+        pa.secret = lambda name, ch=None: {"YT_CLIENT_ID": "cid.apps.example", "YT_CLIENT_SECRET": "shh"}.get(name) or \
+            __import__("os").environ.get(f"{name}__{pa.ch_key(ch)}" if ch else name)
+
+    def tearDown(self):
+        pa.ROOT, pa.http, pa.secret = self._root, self._http, self._secret
+        __import__("os").environ.pop("YT_REFRESH_TOKEN__FRAMELOOTS", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_link_then_finish(self):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            pa.yt_auth_link("frameloots")
+        out = buf.getvalue()
+        self.assertIn("redirect_uri=http%3A%2F%2F127.0.0.1%3A8085", out)
+        self.assertIn("client_id=cid.apps.example", out)
+        self.assertNotIn("shh", out)                                    # the client secret is never printed
+        state = json.loads((self.tmp / ".env.yt_auth_state").read_text())["state"]
+        calls = []
+
+        def fake(method, url, **kw):
+            calls.append((method, url, kw))
+            if url == pa.G_TOKEN and (kw.get("form") or {}).get("grant_type") == "authorization_code":
+                return {"refresh_token": "REFRESH-123", "access_token": "a"}, {}
+            if url == pa.G_TOKEN:
+                return {"access_token": "a"}, {}
+            return {"items": [{"snippet": {"customUrl": "@frameloots"}}]}, {}
+        pa.http = fake
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            pa.yt_auth_finish("frameloots", f"http://127.0.0.1:8085/?state={state}&code=4/abc&scope=x")
+        out = buf.getvalue()
+        self.assertEqual(calls[0][2]["form"]["code"], "4/abc")
+        self.assertEqual(calls[0][2]["form"]["redirect_uri"], "http://127.0.0.1:8085")
+        self.assertIn("YT_REFRESH_TOKEN__FRAMELOOTS=REFRESH-123", (self.tmp / ".env").read_text())
+        self.assertNotIn("REFRESH-123", out)                            # the token is saved, never shown
+        self.assertIn("@frameloots", out)
+
+    def test_wrong_attempt_is_refused(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            pa.yt_auth_link("frameloots")
+        with self.assertRaises(SystemExit):
+            pa.yt_auth_finish("frameloots", "http://127.0.0.1:8085/?state=someone-elses&code=4/abc")
+
+
 if __name__ == "__main__":
     unittest.main()
