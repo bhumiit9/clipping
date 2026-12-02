@@ -207,7 +207,9 @@ def render(root: Path, clip: dict) -> Path:
     for p, _, _ in inputs:
         cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", str(p)]
     gain = float(clip.get("glow", 1.6))
-    fc = [f"[0:v]fps={FPS},crop={cw}:{ch}:{cx}:{cy},split=2[p0][p1]",
+    # start_time=0: when the stretch starts between two source frames the picture's first frame would come a moment
+    # after t=0 and the screen would be black for one frame; this holds the first frame from t=0, sound untouched
+    fc = [f"[0:v]fps={FPS}:start_time=0,crop={cw}:{ch}:{cx}:{cy},split=2[p0][p1]",
           # (format first: pad rounds an odd height down on 4:2:0 pictures and then refuses the frame)
           f"[p0]scale={fit_w}:{ph}:flags=lanczos,format=gbrp,pad={pw}:{ph}:(ow-iw)/2:0:black,setsar=1[pic]",
           # the room's light: the picture's own colours, left to right, soft, a little slower than the picture
