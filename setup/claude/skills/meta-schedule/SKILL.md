@@ -11,7 +11,17 @@ in `campaigns\<slug>\scheduled.json`, and a screenshot of each scheduled post in
 
 Follow CLAUDE.md. This skill puts posts on the user's public account, so the approval rule below is not optional.
 
-## API route (use it when it is ready; it has no 10 MB limit and needs no browser)
+## Posting route (the user's rules, 2 Dec 2026): by hand, never the API
+Instagram Reels go up through Meta Business Suite and YouTube Shorts through YouTube Studio in the user's Chrome.
+The API route below is OFF: posts sent through the APIs got 0-1 views (three Reels, two Shorts). Don't run
+`post_api.py approve / run / post / prepare / publish-prepared` for posting, and don't schedule YouTube uploads
+through the API; the script refuses unless `channels.json` gives the channel `"post_via": {"<platform>": "api"}`,
+set only when the user says so. With Claude in Chrome, use the browser steps below for both platforms. In a
+session with no browser (a cloud session), build a download page per post instead: the exact full-quality file,
+the caption for Instagram, the title and description for YouTube, and the steps; the user uploads it himself,
+then watch read-only for the post and report its link and go-live time.
+
+## API route (OFF since 2 Dec 2026, kept for reference; see "Posting route" above)
 Run `reels\post_api.py check <channel>`. For each platform it prints OK, do this instead of the browser steps:
 1. Sections 0.2 and 0.5 below still apply (check_plan passes; skip what's already in `scheduled.json`). Every
    clip is postable whatever its size, so no row is "you: over 10 MB".

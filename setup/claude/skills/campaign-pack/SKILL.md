@@ -257,6 +257,9 @@ folder, and include:
 Run it and open the PDF pages to check them.
 
 ## 8. Schedule (optional, with the user's yes)
+   Posting route (the user's rules, 2 Dec 2026): Reels by hand in Meta Business Suite, Shorts by hand in YouTube
+   Studio, never the API (API posts got 0-1 views). For YouTube prepare the file plus title and description (a
+   download page like the one made for L4), and the upload is done by hand in YouTube Studio in his Chrome.
 Ask: "Schedule these N posts in Meta Business Suite now (and YouTube Studio)?" If the user says yes, use the
 **meta-schedule** skill (it shows the full list and needs one explicit yes for it). If not, they schedule by hand
 from the posting-plan PDF.

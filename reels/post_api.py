@@ -1,6 +1,12 @@
 r"""Post approved clips through the platforms' official APIs: Instagram Reels (Meta Graph API) and YouTube Shorts
 (YouTube Data API). No browser, no 10 MB limit, and the video goes straight from this PC to the platform.
 
+NOT THE POSTING ROUTE ANY MORE (the user's rule, 2 Dec 2026): Reels are posted by hand in Meta Business Suite and
+Shorts by hand in YouTube Studio; the three Reels and two Shorts sent through the APIs got almost no views. The
+posting commands below refuse a channel unless channels.json gives it "post_via": {"instagram": "api"} or
+{"youtube": "api"}, which is set only when the user says so. check, status and the read-only calls other scripts
+make (results, insights) are unaffected.
+
 usage: post_api.py check [channel]          are the keys there, do they work, how much posting quota is left
        post_api.py yt-auth <channel>        one-time Google sign-in for a YouTube channel (you approve in the browser)
        post_api.py yt-auth <channel> --link / --finish "<address>"   the same sign-in when the browser is on another
@@ -485,8 +491,25 @@ def due_state(it: dict, grace: int) -> str:
     return "waiting" if now < it["when"] else "due" if now <= it["when"] + timedelta(minutes=grace) else "missed"
 
 
+def api_posting_off(channel: str | None, platform: str) -> str | None:
+    """Why this channel's posts don't go out through the API, or None when they may. The user's rule, 2 Dec 2026:
+    Reels go up by hand in Meta Business Suite and Shorts by hand in YouTube Studio ("don't use API ... we have
+    uploaded three reels through API and each one has zero or one views"). A channel takes the API again only
+    with "post_via": {"<platform>": "api"} in channels.json, set when the user says so."""
+    via = (channels().get(channel or "", {}).get("post_via") or {})
+    if isinstance(via, dict) and via.get(platform) == "api":
+        return None
+    where = "Meta Business Suite" if platform == "instagram" else "YouTube Studio"
+    return (f"posting to {platform} through the API is off for @{channel}: posts go up by hand in {where} "
+            "(the user's rule, 2 Dec 2026). Prepare the file and the text for him instead")
+
+
 def do_post(it: dict) -> bool:
     p = it["post"]
+    off = api_posting_off(it.get("channel"), it["platform"])
+    if off:
+        print(f"NOT SENT  {show(it)}\n        {off}")
+        return False
     try:
         res = (ig_post if it["platform"] == "instagram" else yt_post)(it)
     except ApiError as e:
@@ -546,6 +569,8 @@ def main() -> int:
             sys.exit("no such Instagram post in that plan")
         if it["state"] != "waiting":
             sys.exit(f"not preparing: {it['state']}" + (f" ({it['block']})" if it["block"] else ""))
+        if api_posting_off(it.get("channel"), "instagram"):
+            sys.exit(api_posting_off(it.get("channel"), "instagram"))
         try:
             tok, uid, cid = ig_upload(it)
         except ApiError as e:
@@ -559,6 +584,8 @@ def main() -> int:
     if a[0] == "publish-prepared" and len(a) > 2:
         # publish-prepared <channel> <container id> [<campaign> <post id>]
         ch, cid = a[1], a[2]
+        if api_posting_off(ch, "instagram"):
+            sys.exit(api_posting_off(ch, "instagram"))
         try:
             tok, uid = ig_account(ch, channels().get(ch, {}))
             res = ig_publish(None, tok, uid, cid)

@@ -1,5 +1,10 @@
 # Posting through the official APIs (one-time setup)
 
+> **Not the posting route since 2 Dec 2026.** Reels are posted by hand in Meta Business Suite and Shorts by hand in
+> YouTube Studio: posts sent through the APIs got almost no views. `post_api.py` refuses to post unless
+> `channels.json` gives a channel `"post_via": {"instagram": "api"}` or `{"youtube": "api"}`. The keys below are
+> still used for reading results.
+
 `reels\post_api.py` posts approved clips to Instagram and YouTube without a browser and without the 10 MB limit.
 You create the keys yourself and put them in `C:\Clipper\.env`; nobody else sees them, and the agent never reads
 or prints that file. Meta's and Google's screens change often: if a step doesn't match what you see, look for the

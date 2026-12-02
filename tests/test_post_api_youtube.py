@@ -123,5 +123,36 @@ class RemoteSignIn(unittest.TestCase):
             pa.yt_auth_finish("frameloots", "http://127.0.0.1:8085/?state=someone-elses&code=4/abc")
 
 
+class PostingRoute(unittest.TestCase):
+    """Posts go up by hand (Business Suite, YouTube Studio), never through the API: the user's rule, 2 Dec 2026."""
+
+    def setUp(self):
+        self.channels = pa.channels
+
+    def tearDown(self):
+        pa.channels = self.channels
+
+    def test_off_by_default_and_on_only_per_channel_and_platform(self):
+        pa.channels = lambda: {"a": {"id": "a"}, "b": {"id": "b", "post_via": {"youtube": "api"}}}
+        self.assertIn("YouTube Studio", pa.api_posting_off("a", "youtube"))
+        self.assertIn("Meta Business Suite", pa.api_posting_off("a", "instagram"))
+        self.assertIsNone(pa.api_posting_off("b", "youtube"))
+        self.assertIsNotNone(pa.api_posting_off("b", "instagram"))
+        self.assertIsNotNone(pa.api_posting_off(None, "instagram"))
+
+    def test_do_post_sends_nothing_when_off(self):
+        pa.channels = lambda: {"a": {"id": "a"}}
+        sent = []
+        old_ig, old_yt = pa.ig_post, pa.yt_post
+        pa.ig_post = pa.yt_post = lambda it: sent.append(it)
+        try:
+            it = {"post": {"id": "X", "date": "2026-12-02", "time": "10:00", "file": "clips/x.mp4"}, "platform": "youtube",
+                  "channel": "a", "folder": Path("campaigns/none"), "when": datetime.now(pa.IST), "state": "waiting", "block": None}
+            self.assertFalse(pa.do_post(it))
+        finally:
+            pa.ig_post, pa.yt_post = old_ig, old_yt
+        self.assertEqual(sent, [])
+
+
 if __name__ == "__main__":
     unittest.main()
