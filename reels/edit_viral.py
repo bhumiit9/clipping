@@ -1079,6 +1079,10 @@ def main():
         if fill_style.wants(root, clip):
             fill_style.render(root, clip)
             continue
+        import screen_frame                  # a clip on a green-screen room frame ("layout": "screen")
+        if screen_frame.wants(clip):
+            screen_frame.render(root, clip)
+            continue
         with tempfile.TemporaryDirectory() as td:
             build_clip(root, clip, Path(td))
 

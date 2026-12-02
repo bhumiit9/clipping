@@ -53,6 +53,7 @@ brightness, YouTube replay heatmap) · edit_viral.py (beats: cuts, zooms, word c
 make_photo_frame.py (builds the desk frames in frames\ from the real desk photos) · speech_edit.py + speaker.py + transcribe.py (talking footage: word-timed captions over one continuous take; pause/um trimming only with --tighten,
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old
 drawn frame, not used) · render.py (old TV-frame style) · sound_events.py (hears laughter, screams, cheers, gasps; optional, needs mediapipe + models\yamnet.tflite) · judge.py (the nine-part content score the agent gives each shortlisted moment: hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch; under the channel's `min_judge`, default 60, is dropped) · post_api.py (the Instagram and YouTube APIs: status and read-only checks; posting through it is off since 2 Dec 2026, see "Posting route") · frame_check.py (contact sheet at 10-90 % of each clip, face found in the facecam panel, no text on the face or game, no camera change inside the clip: look at it before calling a clip done) · subtitles.py (speech subtitles, the default for every talking clip: re-transcribes the clip's own stretch with the voice filtered, lists the lines to mark game dialogue, song lyrics or unclear lines in plan\subtitles.json, then writes the creator's words into edit.json; low-confidence words left out) · shots.py (camera cuts and dissolves in footage and the longest single shots, with a 1-per-second grid to check them: every clip sits inside one shot) · finish.py (last step per clip: sound normalised to -14 LUFS with the picture untouched, file checked against each platform, text checked against the zones the apps cover; a FAIL blocks the clip) · predict.py (pre-publish score out of 100 with weak seconds and fixes, incl. the story arc: open high, spike in 10 s, keep peaking; the pass-mark gate) · make_covers.py · check_plan.py (rules check incl. the ~125-character feed cut on Instagram captions, writes schedule.csv/.ics) · retention.py (retention curve of one clip from YouTube Studio or a reel's Instagram insights: opening loss, drops named by beat, bleed) · hook_shapes.md (standing list of hook shapes that fit clips) ·
+screen_frame.py (a clip on a green-screen room frame, @loudclipps' frame D: `"layout": "screen"`) ·
 voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for VoiceStudio) · templates\plan_pdf_template.py
 
 ## Rules that always apply
@@ -190,8 +191,11 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
 - A channel with no `frame` in `channels.json` renders without one.
 - **@loudclipps green-screen frame: D** (the user's pick, 2 Dec 2026: "Use frame D ... Keep D as the one to use").
   `reels\frames\real\loud_green_d.png`: a vertical near-black room (1152x2048) with a landscape green screen at
-  x 45-1107, y 657-1239 (measurements and the three spares A-C in `loud_green.json`). Kept to put clips on later:
-  no renderer uses it yet, and no clip goes out on it until he asks for one and sees a preview. When it is used:
-  key on green with a small tolerance (the green is about 4, 250, 8, not exact #00FF00), fit the clip to the
-  slightly wider-than-16:9 screen without stretching it, and tint the green floor glow to the clip's own colours.
+  x 45-1107, y 657-1239 (measurements and the three spares A-C in `loud_green.json`). `reels\screen_frame.py`
+  puts a clip on it (`"layout": "screen"` in edit.json; `edit_viral.py` calls it): the green keyed out with a
+  tolerance (it is about 4, 250, 8, not exact #00FF00), the clip fitted to the slightly wider-than-16:9 screen
+  without stretching (`"crop_y"` picks the band of a vertical clip: the screen is landscape, so a phone shot shows
+  only about a third of its height), the green floor glow replaced by light in the clip's own colours, the hook
+  above the screen and the host with its line below it, no text on the screen. First made for the Strangers clip
+  (E2d, "Put Strangers on D", 2 Dec 2026), as a preview: no clip goes out on the frame until he has seen it.
   The picture is AI-generated (his own, made in ElevenLabs): never on a campaign whose rules ban AI visuals.
