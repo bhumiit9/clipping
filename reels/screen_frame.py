@@ -8,7 +8,8 @@ vertical room with one landscape green screen; measurements in loud_green.json).
   screen    the clip, one unbroken stretch, fitted to the screen without stretching: it fills the screen's width
             and the part that does not fit is cropped ("crop_y": the top of the band taken from a vertical clip,
             in source pixels; default the middle; "crop_h": a taller band, shown whole with black at the sides,
-            when the subject moves more than the wide band holds). The green is keyed out with a tolerance (image generators
+            when the subject moves more than the wide band holds; "fit": "whole": the whole picture, nothing
+            cut, fitted inside the screen with a soft dark blur of itself filling the rest). The green is keyed out with a tolerance (image generators
             never give exact #00FF00), with a soft edge so the screen's rim stays clean
   glow      the green light the frame has on its floor and wall is taken out and put back in the clip's own
             colours, moving with the clip (the same idea as the desk frames' OLED look)
@@ -209,9 +210,22 @@ def render(root: Path, clip: dict) -> Path:
     gain = float(clip.get("glow", 1.6))
     # start_time=0: when the stretch starts between two source frames the picture's first frame would come a moment
     # after t=0 and the screen would be black for one frame; this holds the first frame from t=0, sound untouched
-    fc = [f"[0:v]fps={FPS}:start_time=0,crop={cw}:{ch}:{cx}:{cy},split=2[p0][p1]",
-          # (format first: pad rounds an odd height down on 4:2:0 pictures and then refuses the frame)
-          f"[p0]scale={fit_w}:{ph}:flags=lanczos,format=gbrp,pad={pw}:{ph}:(ow-iw)/2:0:black,setsar=1[pic]",
+    if clip.get("fit") == "whole":
+        # the WHOLE picture, nothing cut (the user's call on E3, 2 Dec 2026: "not showing full its a cut"): fitted
+        # inside the screen, with a soft dark blur of the same picture filling the rest of the screen. "crop_y" and
+        # "crop_h" here only take off black bars that are part of the file
+        wy, wh = int(clip.get("crop_y", 0)), int(clip.get("crop_h", sh))
+        wy, wh = min(max(0, wy), sh - 2), min(wh, sh - min(max(0, wy), sh - 2))
+        pic = [f"[0:v]fps={FPS}:start_time=0,crop={sw}:{wh}:0:{wy},split=2[s0][s1]",
+               f"[s0]scale={pw}:{ph}:force_original_aspect_ratio=increase,crop={pw}:{ph},gblur=sigma=26,"
+               "lutrgb=r='val*0.38':g='val*0.38':b='val*0.38',format=gbrp[bgp]",
+               f"[s1]scale={pw}:{ph}:force_original_aspect_ratio=decrease:flags=lanczos,format=gbrp[fgp]",
+               "[bgp][fgp]overlay=(W-w)/2:(H-h)/2,setsar=1,split=2[pic][p1]"]
+    else:
+        pic = [f"[0:v]fps={FPS}:start_time=0,crop={cw}:{ch}:{cx}:{cy},split=2[p0][p1]",
+               # (format first: pad rounds an odd height down on 4:2:0 pictures and then refuses the frame)
+               f"[p0]scale={fit_w}:{ph}:flags=lanczos,format=gbrp,pad={pw}:{ph}:(ow-iw)/2:0:black,setsar=1[pic]"]
+    fc = [*pic,
           # the room's light: the picture's own colours, left to right, soft, a little slower than the picture
           f"[p1]scale=16:2:flags=area,scale={W}:{H}:flags=bicubic,gblur=sigma=60,tmix=frames=5,"
           f"lutrgb=r='clip(val*{gain},0,255)':g='clip(val*{gain},0,255)':b='clip(val*{gain},0,255)',format=gbrp[amb]",
