@@ -188,3 +188,10 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   `reels\make_photo_frame.py 7_red_desk setup_red`. `make_setup_frame.py` would overwrite nothing (it writes
   `setup_drawn` by default).
 - A channel with no `frame` in `channels.json` renders without one.
+- **@loudclipps green-screen frame: D** (the user's pick, 2 Dec 2026: "Use frame D ... Keep D as the one to use").
+  `reels\frames\real\loud_green_d.png`: a vertical near-black room (1152x2048) with a landscape green screen at
+  x 45-1107, y 657-1239 (measurements and the three spares A-C in `loud_green.json`). Kept to put clips on later:
+  no renderer uses it yet, and no clip goes out on it until he asks for one and sees a preview. When it is used:
+  key on green with a small tolerance (the green is about 4, 250, 8, not exact #00FF00), fit the clip to the
+  slightly wider-than-16:9 screen without stretching it, and tint the green floor glow to the clip's own colours.
+  The picture is AI-generated (his own, made in ElevenLabs): never on a campaign whose rules ban AI visuals.
