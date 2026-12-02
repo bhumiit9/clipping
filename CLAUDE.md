@@ -116,9 +116,12 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
 - **Captions on the game, never in its centre** (the user's standing rule for every @frameloots Reel, 2 Dec 2026:
   "don't make the captions just in the center of the GTA clip. Make it somewhere that it doesn't block the view of
   the GTA, but it has to be in the clip also"). In the fill look the creator's words sit on the game footage along
-  the lower edge of what the apps leave visible, right above their caption block (centre line y=1430, at most 712 px
-  wide, ending above y=1497); `"caption_at": "top"` moves them to the game's top edge for a clip whose action sits
-  low. Look at the contact sheet and pick the side that covers less of the action; never the middle of the game.
+  its top edge, right under the facecam (centre line y=786, at most 712 px wide): in third-person GTA footage that
+  is sky, ceiling or a menu header, while the character or the car sits lower (checked on L2, L3, A1, A3, R1).
+  `"caption_at": "low"` moves them to the lower edge of what the apps leave visible (y=1430, ending above y=1497)
+  for a clip whose action sits high. Look at the frames for every clip and pick the side that covers less of the
+  action; never the middle of the game. Pick the game crop (`"game_x"`) the same way: the thing the hook is about
+  must be in the picture (A3's stats sit on the right of the screen), and a streamer's chat column stays out.
   L4 (Lacy got wasted) was approved with its captions higher (`"caption_at": "middle"`) and stays as it is.
 - **The reference Reel was only for the idea** (the user's standing rule for @frameloots, 2 Dec 2026): the clip's
   shape, the caption style and the hook style. Never copy its tags, credits or logos. Whether a streamer tag, a

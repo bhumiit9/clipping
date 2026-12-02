@@ -12,13 +12,14 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
             (default: the middle, pushed off the streamer's own facecam when that sits at an edge)
   captions  the creator's words ON the game but never in its centre (the user's standing rule, 2 Dec 2026: "don't make
             the captions just in the center of the GTA clip. Make it somewhere that it doesn't block the view of the
-            GTA, but it has to be in the clip also"): along the lower edge of the part of the game the apps leave
-            visible, right above their caption block (centre line y=1430; "caption_at": "top" puts them along the
-            game's top edge instead, for a clip whose action sits low: look at the frames and pick the side that
-            covers less). Up to three words at a time, in capitals, never wider than 712 px (the apps' button
-            column); the word being said is yellow and a little bigger. Swear words and violent words are never
-            shown (edit_viral.py's lists). Game dialogue and lyrics stay out, as always. "caption_at": "middle" is
-            the first version's place (the upper third of the game), kept only for L4, approved that way
+            GTA, but it has to be in the clip also"): along the game's top edge, right under the facecam (centre line
+            y=786; in third-person GTA footage that is sky, ceiling or a menu's header, while the character or the
+            car sits low: checked on L2, L3, A1, A3 and R1). "caption_at": "low" puts them along the lower edge of
+            what the apps leave visible instead (y=1430), for a clip whose action sits high: look at the frames and
+            pick the side that covers less. Up to three words at a time, in capitals, never wider than 712 px (the
+            apps' button column); the word being said is yellow and a little bigger. Swear words and violent words
+            are never shown (edit_viral.py's lists). Game dialogue and lyrics stay out, as always. "caption_at":
+            "middle" is the first version's place (the upper third of the game), kept only for L4, approved that way
   handle    only when the campaign asks: "handle" (clip or rules.json; false on a clip leaves it out) draws the
             creator's handle in a dark pill on the game, above the apps' caption block; "logo": true adds a purple
             block beside it. The reference Reel was only for the idea (shape, captions, hook): its tags, credits
@@ -262,9 +263,9 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
             size -= 2
         boxes = [line(d, CAM_H - 128 + 68 * k + (34 if len(hook) == 1 else 0), [(h, WHITE, size)], 7) for k, h in enumerate(hook)]
         add(img, "hook", 0, dur, [min(b[0] for b in boxes), boxes[0][1], max(b[2] for b in boxes), boxes[-1][3]], timed=False)
-    where = clip.get("caption_at", "low")
+    where = clip.get("caption_at", "top")
     if where not in CAP_AT:
-        sys.exit(f"{clip['id']}: \"caption_at\" is \"low\" (default), \"top\" or \"middle\", not {where!r}")
+        sys.exit(f"{clip['id']}: \"caption_at\" is \"top\" (default), \"low\" or \"middle\", not {where!r}")
     cap_y = CAP_AT[where]
     end = clip.get("end_card") or rules.get("end_card")
     end_t = dur - float(clip.get("end_card_s", 1.2)) if end else dur
@@ -282,7 +283,7 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         logo = 96 if clip.get("logo") else 0
         pw, ph = int(tw) + 72 + logo, 96
         # the pill keeps clear of the captions: along the game's top edge when they sit low, else above the apps' block
-        x0, y0 = (W - pw) // 2, int(clip.get("handle_y", GAME_Y + 36 if where == "low" else SAFE_BOTTOM - 8 - ph))
+        x0, y0 = (W - pw) // 2, int(clip.get("handle_y", SAFE_BOTTOM - 8 - ph if where != "low" else GAME_Y + 36))
         d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], 16, fill=(14, 14, 18, 235))
         if logo:
             d.rounded_rectangle([x0, y0, x0 + logo, y0 + ph], 16, fill=(145, 70, 255, 255))

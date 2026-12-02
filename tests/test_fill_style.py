@@ -54,7 +54,7 @@ class Cards(unittest.TestCase):
 class CaptionPlace(unittest.TestCase):
     """Captions sit on the game, never in its centre (the user's standing rule, 2 Dec 2026)."""
 
-    def test_default_is_the_lower_edge_of_the_visible_game_above_the_apps_caption(self):
+    def test_low_is_the_lower_edge_of_the_visible_game_above_the_apps_caption(self):
         y = fs.CAP_AT["low"]
         self.assertGreater(y - 55, fs.GAME_Y)                              # on the game
         self.assertLessEqual(y + 46 + 9, finish.SAFE_BOTTOM)               # the biggest word and its outline fit
