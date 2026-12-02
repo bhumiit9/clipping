@@ -84,13 +84,15 @@ def room_layers(name: str, tmp: Path) -> dict:
     return {"room": tmp / "room.png", "glow": tmp / "glow.png", "screen": [x0, y0, x1 + 1, y1 + 1]}
 
 
-def hook_rows(hook: str, given: list | None = None) -> list[str]:
-    """The big hook's lines, in capitals, each keeping its *marks*: "hook_lines" as given, else the hook broken
-    into two lines of about the same length (three when it is long)."""
+def hook_rows(hook: str, given: list | None = None, caps: bool = True) -> list[str]:
+    """The big hook's lines, each keeping its *marks*: "hook_lines" as given, else the hook broken into two lines
+    of about the same length (three when it is long). In capitals, unless the campaign wants lowercase text
+    (the clip's "caption_case": "lower")."""
+    case = str.upper if caps else str.lower
     if given:
-        return [str(g).upper() for g in given]
+        return [case(str(g)) for g in given]
     ws, on, out = [], False, []
-    for i, chunk in enumerate(hook.upper().split("*")):
+    for i, chunk in enumerate(case(hook).split("*")):
         ws += [(w, i % 2 == 1) for w in chunk.split()]
     n = 3 if sum(len(w) for w, _ in ws) > 34 else 2 if len(ws) > 2 else 1
     target, cur, rows = sum(len(w) + 1 for w, _ in ws) / n, [], []
@@ -161,7 +163,7 @@ def render(root: Path, clip: dict) -> Path:
             # the eye-catching hook (the user's ask, 2 Dec 2026: "make hooks that catch people eyes"): the same words in
             # big capitals on two or three lines in the dark wall above the screen, the *marked* words in the page's
             # yellow. The wording never changes, only its size: a campaign's text list still decides the words
-            lines = hook_rows(hook, clip.get("hook_lines"))
+            lines = hook_rows(hook, clip.get("hook_lines"), caps=clip.get("caption_case") != "lower")
             size = 108
             while size > 60 and max(ev.text_w(d, ln.replace("*", ""), ev.font(size), size) for ln in lines) > W - 150:
                 size -= 4
