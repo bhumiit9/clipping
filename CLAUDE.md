@@ -162,12 +162,24 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   **Smooth, varied transitions** (his feedback on the first remake, 3 Dec 2026, relayed: "you keep adding
   transitions again and again for no reason, so it looks bad and awkward"; a hard-cut version was then made and he
   said plain straight cuts are even worse): what he dislikes is the same transition repeated. So every cut gets a
-  smooth transition that carries the old shot into the new one (`"in"`: `zoom`, `slide`, `whip`, `blur`,
-  `flash_soft`), each on a word change for a reason (zoom into the screen, pan to the watch), never the same one on
+  smooth transition that carries the old shot into the new one (`"in"`: `zoom`, `slide`, `slide_up`, `whip`,
+  `blur`, `flash_soft`), each on a word change for a reason (zoom into the screen, pan to the watch), never the same one on
   two cuts in a row; the heavy `glitch` only where the hook hands over and on the punchline; no punch-ins or hits
-  inside a shot. Before sharing, look at the frames around every cut and check that nothing is jarring. The third
-  version (`R1_worst_part_of_being_rich`, 8 cuts, 6 kinds of transition) is waiting for his verdict; don't make the
-  other Reels until
+  inside a shot. Before sharing, look at the frames around every cut and check that nothing is jarring.
+  **Never chop his speech** (his feedback on that version, 3 Dec 2026, relayed, "the most important one": "TJR was saying something and you cut the reel in the
+  middle and jumped to another cut; you're cutting from anywhere"). His voice is ONE unbroken run of sound from the
+  first word of the hook to the last word of the punchline: no word, filler or pause taken out of the middle. At
+  most one join, in a silence, between two whole sentences of the same story (hook question to answer). Every
+  picture change sits in a pause or at a sentence end; B-roll is a picture over his running voice. End in a real
+  pause after the last word: if he runs straight into the next sentence (R1's "book a PJ somewhere"), end on an
+  earlier line. Measure the loudness at the start, the join, every change and the end, then transcribe the finished
+  file and check that every sentence is whole. If a moment only works with a cut in the sound, pick another moment.
+  The full recipe is the user's `tjr-reel-editing` skill (4-7 picture changes at least 2 s apart, heavy glitch
+  twice at most, B-roll never over the hook or the punchline, the subtitle word growing in 80 ms early
+  (`"sub_pop": [0.82, 0.92]`, `"sub_lead": 0.08`) with two or three key words white and bigger (`"emph"`), headline
+  under 7 words); follow it, except its transition sounds: the no-whoosh rule below stands. The version made this
+  way (`R1_worst_part_of_being_rich`, 19.5 s, 7 picture changes, ends on "another tennis chain", the swear word
+  audible but not on screen) is waiting for his verdict; don't make the other Reels until
   he says so. The old dark letterboxed frame (headline, one
   landscape panel, a small subtitle under it) is still there without `"frame"`. Avoid shots with big brand logos
   (the Salomon and Harley-Davidson shirts in the Pokemon and kitchen clips). Full Kick VODs can't be downloaded from

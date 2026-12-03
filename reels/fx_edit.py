@@ -17,8 +17,8 @@ edit.json, one entry per clip:
      "zoom": 1.0-1.5 (the punch-in), "focus": [x, y] 0-1 inside the crop (where the punch-in looks),
      "in": how the stretch arrives: "cut" (default), "glitch" (heavy: the hook and the punchline only), "flash",
            "flash_soft" (a light flash), and the smooth ones that carry the old shot into the new: "zoom" (a
-           zoom-through), "slide" (a push from the right; "way": -1 from the left), "whip" (a fast pan), "blur"
-           (a blur-in); "shake". Vary them: never the same one on two cuts in a row, each on a word change,
+           zoom-through), "slide" (a push from the right; "way": -1 from the left), "slide_up" (a push from
+           below: B-roll back to him), "whip" (a fast pan), "blur" (a blur-in); "shake". Vary them: never the same one on two cuts in a row, each on a word change,
      "push": 0.05 (a slow push-in over the stretch)}
   "hits": [[source time, "flash" | "glitch" | "shake" | "punch"], ...] effects on a word inside a stretch
   "accent": "#00E676" (subtitle highlight, line and glow)
@@ -37,6 +37,13 @@ editing: cutting and adding frames from other footage", the picture "under half 
             in source\, "pic_start": where its picture starts, "pic_speed": 0.5 for slow motion, with its own
             "crop", "zoom", "focus" and "in". Cut to it in the middle of a sentence by splitting the stretch in two:
             stretches that follow each other in the source without a gap keep one unbroken run of sound
+  voice     never chopped (his feedback, 3 Dec 2026: "TJR was saying something and you cut the reel in the middle"):
+            the stretches follow each other in the source, so the sound is ONE run from the first word of the hook
+            to the last word of the punchline. At most one join, in a silence, between two whole sentences. Every
+            picture change sits in a pause or at a sentence end; the clip ends in the pause after the last word
+  subtitle options: "sub_pop": [0.82, 0.92] (the word grows in), "sub_lead": 0.08 (it shows just before it is
+            said), "sub_hold": how long it stays into a pause, "emph": ["MILLIONS"] (two or three key words, white
+            and bigger)
 """
 from __future__ import annotations
 
@@ -58,8 +65,9 @@ W, H, FPS = fs.W, fs.H, fs.FPS
 PANEL_H = 900
 SUB_SIZE, SUB_MAX_W = 50, fs.CAP_MAX_W
 POP = (1.16, 1.07)                               # the full-frame word's first two frames, then its own size
-IN_LEN = {"cut": 0, "flash": 5, "flash_soft": 4, "glitch": 6, "zoom": 9, "whip": 6, "slide": 8, "blur": 8, "shake": 7, "punch": 7}
-SMOOTH = ("zoom", "whip", "slide", "blur")       # transitions that carry the old shot into the new one
+IN_LEN = {"cut": 0, "flash": 5, "flash_soft": 4, "glitch": 6, "zoom": 9, "whip": 6, "slide": 8, "slide_up": 8, "blur": 8,
+          "shake": 7, "punch": 7}
+SMOOTH = ("zoom", "whip", "slide", "slide_up", "blur")   # transitions that carry the old shot into the new one
 
 
 def wants(clip: dict) -> bool:
@@ -116,20 +124,22 @@ def sound_runs(tl: list[dict]) -> list[list[float]]:
     return runs
 
 
-def word_cards(words: list[list], dur: float, hold: float = 0.32, stops: tuple = ()) -> list[dict]:
+def word_cards(words: list[list], dur: float, hold: float = 0.32, stops: tuple = (), lead: float = 0.0) -> list[dict]:
     """The full-frame subtitle: one word at a time, each from the moment it is said until the next word starts (or
     a short hold when a pause follows). A word that must not be shown (a swear word) leaves the screen empty.
-    `stops`: where the sound jumps in the finished clip; a word never stays up across one."""
+    `stops`: where the sound jumps in the finished clip; a word never stays up across one, and never shows before
+    one. `lead`: how long before it is spoken a word appears (the eye is ready when the ear gets it)."""
     ws = sorted(words)
+    on = [max([float(w[0]) - lead, 0.0] + [x for x in stops if x <= float(w[0]) + 1e-6]) for w in ws]
     cards = []
     for i, w in enumerate(ws):
         txt = fs.clean(w[2])
         if not txt:
             continue
-        t1 = min(float(w[1]) + hold, ws[i + 1][0] if i + 1 < len(ws) else dur, dur,
+        t1 = min(float(w[1]) + hold, on[i + 1] if i + 1 < len(ws) else dur, dur,
                  *[x for x in stops if x > float(w[0]) + 1e-6])
-        if t1 - float(w[0]) > 0.02:
-            cards.append({"t": [round(float(w[0]), 3), round(t1, 3)], "words": [txt], "on": 0})
+        if t1 - on[i] > 0.02:
+            cards.append({"t": [round(on[i], 3), round(t1, 3)], "words": [txt], "on": 0})
     return cards
 
 
@@ -215,10 +225,13 @@ def soft(p: np.ndarray, sigma: float) -> np.ndarray:
     return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
 
 
-def tr_slide(prev: np.ndarray, cur: np.ndarray, a: int, n: int, way: int = 1, smear: float = 1.0) -> np.ndarray:
+def tr_slide(prev: np.ndarray, cur: np.ndarray, a: int, n: int, way: int = 1, smear: float = 1.0, up: bool = False) -> np.ndarray:
     """A push: the new shot slides in from the right (way=1) or the left (way=-1) and pushes the old one out, with
-    the smear of a moving camera. Frame `a` of `n`: neither end is the bare old or new shot's edge-on cut."""
+    the smear of a moving camera. `up`: it comes from below instead and pushes the old one out at the top.
+    Frame `a` of `n`: neither end is the bare old or new shot's edge-on cut."""
     import cv2
+    if up:                                                    # the same push, turned a quarter
+        return np.ascontiguousarray(tr_slide(prev.transpose(1, 0, 2), cur.transpose(1, 0, 2), a, n, 1, smear).transpose(1, 0, 2))
     t = (a + 1) / (n + 1)
     w = cur.shape[1]
     sft = min(w, max(0, int(round(w * ease(t)))))
@@ -316,21 +329,25 @@ def render(root: Path, clip: dict) -> Path:
     sub_y = int(clip.get("sub_y", 1300)) if whole else panel_y + PANEL_H + 74
     if whole:                                                 # one bold word at a time, popping in over two frames
         base, stroke = int(clip.get("sub_size", 112)), 10
+        pop = tuple(float(v) for v in clip.get("sub_pop", POP))  # (0.82, 0.92): it grows in instead of landing big
+        key = {str(x).upper() for x in clip.get("emph") or []}  # two or three key words: white and bigger
         stops, t_ = [], 0.0
         for _, d_ in sound_runs(tl):
             t_ += d_
             stops.append(round(t_, 4))
-        for i, c in enumerate(word_cards(words_out(tl), dur, stops=tuple(stops))):
+        for i, c in enumerate(word_cards(words_out(tl), dur, float(clip.get("sub_hold", 0.32)), tuple(stops),
+                                         float(clip.get("sub_lead", 0.0)))):
             txt = c["words"][0]
-            size = word_size(txt, base, stroke, POP[0])
+            big = txt.strip("?!") in key
+            size = word_size(txt, int(base * (1.16 if big else 1.0)), stroke, max(1.0, *pop))
             f0, f1 = round(c["t"][0] * FPS), round(c["t"][1] * FPS)
-            steps = [(f0 + k, f0 + k + 1, POP[k]) for k in range(len(POP)) if f0 + k < f1 - 1] + [(min(f0 + len(POP), f1 - 1), f1, 1.0)]
+            steps = [(f0 + k, f0 + k + 1, pop[k]) for k in range(len(pop)) if f0 + k < f1 - 1] + [(min(f0 + len(pop), f1 - 1), f1, 1.0)]
             for k, (a, b, sc) in enumerate(steps):
                 img, d = fs.canvas()
                 sz = int(size * sc)
                 d.text((W / 2 + 4, sub_y + 6), txt, font=fs.font(sz), fill=(0, 0, 0, 150), anchor="mm",
                        stroke_width=int(stroke * sc), stroke_fill=(0, 0, 0, 150))
-                d.text((W / 2, sub_y), txt, font=fs.font(sz), fill=accent, anchor="mm", stroke_width=int(stroke * sc),
+                d.text((W / 2, sub_y), txt, font=fs.font(sz), fill=fs.WHITE if big else accent, anchor="mm", stroke_width=int(stroke * sc),
                        stroke_fill=(10, 10, 12))
                 box = add(img, f"cap_{i}", a / FPS, b / FPS)
                 if k:                                         # one card in layout.json per word: its biggest box
@@ -443,6 +460,8 @@ def render(root: Path, clip: dict) -> Path:
                 elif kind in SMOOTH and kind == arrive and a == k and before is not None:
                     if kind == "slide":
                         p = tr_slide(before, p, a, IN_LEN[kind], int(s.get("way", 1)))
+                    elif kind == "slide_up":
+                        p = tr_slide(before, p, a, IN_LEN[kind], up=True)
                     elif kind == "whip":
                         p = tr_slide(before, p, a, IN_LEN[kind], int(s.get("way", -1)), 1.7)
                     elif kind == "blur":

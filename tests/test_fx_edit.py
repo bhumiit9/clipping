@@ -63,6 +63,25 @@ class Subtitles(unittest.TestCase):
         cards = fx.word_cards([[1.0, 1.4, "jeweler"], [1.9, 2.2, "just"]], 3.0, stops=(1.5, 3.0))
         self.assertEqual(cards[0]["t"], [1.0, 1.5])
 
+    def test_word_shows_just_before_it_is_said(self):
+        words = [[1.0, 1.3, "worst"], [1.3, 1.6, "part"], [3.0, 3.3, "probably"]]
+        cards = fx.word_cards(words, 4.0, stops=(2.9, 4.0), lead=0.08)
+        self.assertEqual(cards[0]["t"][0], 0.92)
+        self.assertEqual(cards[0]["t"][1], cards[1]["t"][0])      # the word before leaves as the next one comes
+        self.assertEqual(cards[2]["t"][0], 2.92)
+        early = fx.word_cards([[2.95, 3.2, "probably"]], 4.0, stops=(2.9, 4.0), lead=0.08)
+        self.assertEqual(early[0]["t"][0], 2.9)                   # never before the sound join it follows
+        self.assertEqual(fx.word_cards([[0.02, 0.3, "worst"]], 4.0, lead=0.08)[0]["t"][0], 0.0)
+
+    def test_slide_up_comes_from_below(self):
+        import numpy as np
+        old = np.zeros((200, 40, 3), np.uint8)
+        new = np.full((200, 40, 3), 255, np.uint8)
+        first = fx.tr_slide(old, new, 0, fx.IN_LEN["slide_up"], up=True)
+        self.assertEqual(first.shape, old.shape)
+        self.assertGreater(first[-1].mean(), first[0].mean())
+        self.assertIn("slide_up", fx.SMOOTH)
+
     def test_long_word_shrinks_to_the_caption_width(self):
         size = fx.word_size("CONCIERGE", 112, 10, fx.POP[0])
         self.assertLess(size, 112)
