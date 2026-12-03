@@ -159,12 +159,15 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   chain, cars with him) while his voice carries on; ONE bold teal word at a time as
   the subtitle, on the picture but off his face, at most 712 px wide and above y=1497. A B-roll shot of him talking
   shows his mouth saying other words: crop it out. Make one Reel first so he can steer.
-  **Few effects** (his feedback on the first remake, 3 Dec 2026, relayed: "you keep adding transitions again and
-  again for no reason, so it looks bad and awkward"): mostly clean hard cuts; a glitch or a flash only on one or two
-  key beats (where the hook hands over, and the punchline); no whips, snap-zooms, punch-ins or slow push-ins for
-  decoration (`"push": 0`), and no cut inside a sentence just to change the framing. Before sharing, look at the
-  frames around every cut and check that no effect is there for decoration. The second remake
-  (`R1_worst_part_of_being_rich`, 8 cuts, 2 effects) is waiting for his verdict; don't make the other Reels until
+  **Smooth, varied transitions** (his feedback on the first remake, 3 Dec 2026, relayed: "you keep adding
+  transitions again and again for no reason, so it looks bad and awkward"; a hard-cut version was then made and he
+  said plain straight cuts are even worse): what he dislikes is the same transition repeated. So every cut gets a
+  smooth transition that carries the old shot into the new one (`"in"`: `zoom`, `slide`, `whip`, `blur`,
+  `flash_soft`), each on a word change for a reason (zoom into the screen, pan to the watch), never the same one on
+  two cuts in a row; the heavy `glitch` only where the hook hands over and on the punchline; no punch-ins or hits
+  inside a shot. Before sharing, look at the frames around every cut and check that nothing is jarring. The third
+  version (`R1_worst_part_of_being_rich`, 8 cuts, 6 kinds of transition) is waiting for his verdict; don't make the
+  other Reels until
   he says so. The old dark letterboxed frame (headline, one
   landscape panel, a small subtitle under it) is still there without `"frame"`. Avoid shots with big brand logos
   (the Salomon and Harley-Davidson shirts in the Pokemon and kitchen clips). Full Kick VODs can't be downloaded from

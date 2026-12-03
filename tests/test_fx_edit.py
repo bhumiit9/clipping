@@ -73,6 +73,35 @@ class Subtitles(unittest.TestCase):
         self.assertTrue(fx.full({"layout": "fx", "frame": "full"}))
         self.assertFalse(fx.full({"layout": "fx"}))
 
+    def test_slide_carries_the_old_shot_into_the_new(self):
+        import numpy as np
+        old = np.zeros((40, 200, 3), np.uint8)
+        new = np.full((40, 200, 3), 255, np.uint8)
+        n = fx.IN_LEN["slide"]
+        means = [float(fx.tr_slide(old, new, a, n).mean()) for a in range(n)]
+        self.assertTrue(all(b >= a for a, b in zip(means, means[1:])))     # more of the new shot in every frame
+        self.assertGreater(means[0], 0)                                    # the first frame already moves
+        self.assertLess(means[-1], 255)                                    # the last one is not yet the bare new shot
+        first = fx.tr_slide(old, new, 0, n, way=1)
+        self.assertGreater(first[:, -1].mean(), first[:, 0].mean())        # from the right by default
+        left = fx.tr_slide(old, new, 0, n, way=-1)
+        self.assertGreater(left[:, 0].mean(), left[:, -1].mean())
+
+    def test_blur_in_and_zoom_start_from_the_old_shot(self):
+        import numpy as np
+        old = np.zeros((64, 64, 3), np.uint8)
+        new = np.full((64, 64, 3), 200, np.uint8)
+        self.assertLess(fx.tr_blur(old, new, 0, fx.IN_LEN["blur"]).mean(), 200)
+        self.assertEqual(float(fx.tr_blur(old, new, 5, fx.IN_LEN["blur"]).mean()), 200.0)
+        self.assertLess(fx.tr_zoom(old, new, 0).mean(), fx.tr_zoom(old, new, 2).mean())
+        self.assertIs(fx.tr_zoom(old, new, 3), new)
+
+    def test_ease_is_slow_fast_slow(self):
+        self.assertEqual(fx.ease(0), 0)
+        self.assertEqual(fx.ease(1), 1)
+        self.assertAlmostEqual(fx.ease(0.5), 0.5)
+        self.assertLess(fx.ease(0.1), 0.1)
+
     def test_only_fx_clips(self):
         self.assertTrue(fx.wants({"layout": "fx"}))
         self.assertFalse(fx.wants({"layout": "fill"}))

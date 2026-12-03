@@ -15,7 +15,10 @@ edit.json, one entry per clip:
   "src": the source file's stem, "cuts": true, "beats": the kept stretches in order (jump cuts: pauses and filler
   go), each {"start", "end", "words": [[t0, t1, "word"], ...] in source time, and optionally
      "zoom": 1.0-1.5 (the punch-in), "focus": [x, y] 0-1 inside the crop (where the punch-in looks),
-     "in": how the stretch arrives: "cut" (default), "flash", "glitch", "zoom" (a snap zoom), "whip", "shake",
+     "in": how the stretch arrives: "cut" (default), "glitch" (heavy: the hook and the punchline only), "flash",
+           "flash_soft" (a light flash), and the smooth ones that carry the old shot into the new: "zoom" (a
+           zoom-through), "slide" (a push from the right; "way": -1 from the left), "whip" (a fast pan), "blur"
+           (a blur-in); "shake". Vary them: never the same one on two cuts in a row, each on a word change,
      "push": 0.05 (a slow push-in over the stretch)}
   "hits": [[source time, "flash" | "glitch" | "shake" | "punch"], ...] effects on a word inside a stretch
   "accent": "#00E676" (subtitle highlight, line and glow)
@@ -55,7 +58,8 @@ W, H, FPS = fs.W, fs.H, fs.FPS
 PANEL_H = 900
 SUB_SIZE, SUB_MAX_W = 50, fs.CAP_MAX_W
 POP = (1.16, 1.07)                               # the full-frame word's first two frames, then its own size
-IN_LEN = {"cut": 0, "flash": 5, "glitch": 6, "zoom": 6, "whip": 5, "shake": 7, "punch": 7}
+IN_LEN = {"cut": 0, "flash": 5, "flash_soft": 4, "glitch": 6, "zoom": 9, "whip": 6, "slide": 8, "blur": 8, "shake": 7, "punch": 7}
+SMOOTH = ("zoom", "whip", "slide", "blur")       # transitions that carry the old shot into the new one
 
 
 def wants(clip: dict) -> bool:
@@ -191,11 +195,66 @@ def fx_flash(p: np.ndarray, k: int) -> np.ndarray:
     return (p + (255 - p.astype(np.float32)) * a).astype(np.uint8)
 
 
-def fx_whip(p: np.ndarray, k: int) -> np.ndarray:
+def fx_flash_soft(p: np.ndarray, k: int) -> np.ndarray:
+    a = (0.5, 0.3, 0.16, 0.07)[min(k, 3)]
+    return (p + (255 - p.astype(np.float32)) * a).astype(np.uint8)
+
+
+def ease(t: float) -> float:
+    """Slow, fast, slow (0..1 -> 0..1)."""
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def soft(p: np.ndarray, sigma: float) -> np.ndarray:
     import cv2
-    blur = (161, 101, 55, 25, 9)[min(k, 4)]
-    shift = (420, 190, 80, 28, 8)[min(k, 4)]
-    return np.roll(cv2.blur(p, (blur, 1)), shift, axis=1)
+    if sigma < 1.5:
+        return p
+    h, w = p.shape[:2]
+    small = cv2.GaussianBlur(cv2.resize(p, (w // 4, h // 4), interpolation=cv2.INTER_AREA), (0, 0), sigma / 4)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def tr_slide(prev: np.ndarray, cur: np.ndarray, a: int, n: int, way: int = 1, smear: float = 1.0) -> np.ndarray:
+    """A push: the new shot slides in from the right (way=1) or the left (way=-1) and pushes the old one out, with
+    the smear of a moving camera. Frame `a` of `n`: neither end is the bare old or new shot's edge-on cut."""
+    import cv2
+    t = (a + 1) / (n + 1)
+    w = cur.shape[1]
+    sft = min(w, max(0, int(round(w * ease(t)))))
+    out = np.empty_like(cur)
+    if way > 0:
+        out[:, :w - sft] = prev[:, sft:]
+        out[:, w - sft:] = cur[:, :sft]
+    else:
+        out[:, sft:] = prev[:, :w - sft]
+        out[:, :sft] = cur[:, w - sft:]
+    k = int(w * 6 * t * (1 - t) / (n + 1) * smear) | 1        # how far the picture moves in this frame
+    return cv2.blur(out, (k, 1)) if k > 2 else out
+
+
+def tr_blur(prev: np.ndarray, cur: np.ndarray, a: int, n: int) -> np.ndarray:
+    """A blur-in: the old shot melts into a blur and the new one sharpens out of it."""
+    t = (a + 1) / (n + 1)
+    out = soft(cur, 26 * (1 - t) ** 2)
+    if a < 3:
+        al = (a + 1) / 4
+        out = (soft(prev, 26).astype(np.float32) * (1 - al) + out.astype(np.float32) * al).astype(np.uint8)
+    return out
+
+
+def tr_zoom(prev: np.ndarray, cur: np.ndarray, a: int) -> np.ndarray:
+    """The first frames of a zoom-through: the old shot, still growing, dissolves into the new one (which
+    arrives enlarged and settles: see the zoom factor in render)."""
+    import cv2
+    if a >= 3:
+        return cur
+    h, w = cur.shape[:2]
+    z = 1 + 0.10 * (a + 1)
+    M = np.float32([[z, 0, (1 - z) * w / 2], [0, z, (1 - z) * h / 2]])
+    grown = cv2.warpAffine(prev, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    al = (a + 1) / 4
+    return (grown.astype(np.float32) * (1 - al) + cur.astype(np.float32) * al).astype(np.uint8)
 
 
 def render(root: Path, clip: dict) -> Path:
@@ -330,6 +389,7 @@ def render(root: Path, clip: dict) -> Path:
     lut = np.clip((np.arange(256, dtype=np.float32) - 128) * 1.09 + 130, 0, 255).astype(np.uint8)
     base_bg = np.array([16, 11, 11], dtype=np.float32)        # BGR
     f = 0
+    before = None
     for s in tl:
         cx, cy, cw, ch = [int(v) for v in (s.get("crop") or clip["crop"])]
         speed = float(s.get("pic_speed", 1.0)) if s.get("pic") else 1.0
@@ -343,6 +403,7 @@ def render(root: Path, clip: dict) -> Path:
         fx_, fy_ = s.get("focus") or (clip.get("focus") if not s.get("pic") else None) or [0.5, 0.5]
         push = float(s.get("push", clip.get("push", 0.035)))
         last = None
+        arrive = s.get("in", "cut") if s["f0"] > 0 else "cut"  # how this stretch arrives
         for k in range(s["n"]):
             raw = dec.stdout.read(cw * ch * 3)
             if len(raw) == cw * ch * 3:
@@ -352,8 +413,10 @@ def render(root: Path, clip: dict) -> Path:
             z = zoom0 * (1 + push * k / max(1, s["n"] - 1))
             active = [(kind, f - e0) for e0, kind in events if 0 <= f - e0 < IN_LEN.get(kind, 0)]
             for kind, a in active:
-                if kind in ("zoom", "punch"):
-                    z *= 1 + (0.30 if kind == "zoom" else 0.14) * (1 - a / IN_LEN[kind]) ** 2
+                if kind == "zoom":                             # arrives enlarged and settles, slowing down
+                    z *= 1 + 0.24 * (1 - a / IN_LEN[kind]) ** 3
+                elif kind == "punch":
+                    z *= 1 + 0.14 * (1 - a / IN_LEN[kind]) ** 2
             rw, rh = cw / z, ch / z
             x0 = min(max(0.0, fx_ * cw - rw / 2), cw - rw)
             y0 = min(max(0.0, fy_ * ch - rh / 2), ch - rh)
@@ -368,14 +431,24 @@ def render(root: Path, clip: dict) -> Path:
             glow = cv2.resize(small, (W, PH), interpolation=cv2.INTER_LINEAR).astype(np.float32)
             pf = 255 - (255 - p.astype(np.float32)) * (255 - glow * 0.26) / 255      # a soft bloom (screen)
             p = np.clip(pf * vignette, 0, 255).astype(np.uint8)
+            clean = p
             hit = 0.0
             for kind, a in active:
                 if kind == "glitch":
                     p = fx_glitch(p, a, rng)
                 elif kind == "flash":
                     p = fx_flash(p, a)
-                elif kind == "whip":
-                    p = fx_whip(p, a)
+                elif kind == "flash_soft":
+                    p = fx_flash_soft(p, a)
+                elif kind in SMOOTH and kind == arrive and a == k and before is not None:
+                    if kind == "slide":
+                        p = tr_slide(before, p, a, IN_LEN[kind], int(s.get("way", 1)))
+                    elif kind == "whip":
+                        p = tr_slide(before, p, a, IN_LEN[kind], int(s.get("way", -1)), 1.7)
+                    elif kind == "blur":
+                        p = tr_blur(before, p, a, IN_LEN[kind])
+                    else:
+                        p = tr_zoom(before, p, a)
                 hit = max(hit, 1 - a / IN_LEN[kind])
             # the frame: a dark blur of the picture behind everything, brighter for a moment on a hit
             if whole:
@@ -395,6 +468,7 @@ def render(root: Path, clip: dict) -> Path:
                     reg[:] = reg * (1 - al) + col * al
             enc.stdin.write(frame.astype(np.uint8).tobytes())
             f += 1
+        before = clean                                        # the last frame of this shot, for the next transition
         dec.stdout.close()
         dec.wait()
     enc.stdin.close()
