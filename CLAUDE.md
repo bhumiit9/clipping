@@ -156,10 +156,16 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   turn, payoff, starting where the moment starts and ending on the punchline, never mid-sentence (put every sound
   cut in a pause: check the loudness around it); the picture fills the 9:16 screen (9:16 crop, his face below the
   headline box); cutaways to B-roll from his own footage that matches the words (trading screens, his watch, his
-  chain, cars with him) while his voice carries on, with the effects on the cuts; ONE bold teal word at a time as
+  chain, cars with him) while his voice carries on; ONE bold teal word at a time as
   the subtitle, on the picture but off his face, at most 712 px wide and above y=1497. A B-roll shot of him talking
-  shows his mouth saying other words: crop it out. Make one Reel first so he can steer. The remake
-  (`R1_worst_part_of_being_rich`) is waiting for his verdict; the old dark letterboxed frame (headline, one
+  shows his mouth saying other words: crop it out. Make one Reel first so he can steer.
+  **Few effects** (his feedback on the first remake, 3 Dec 2026, relayed: "you keep adding transitions again and
+  again for no reason, so it looks bad and awkward"): mostly clean hard cuts; a glitch or a flash only on one or two
+  key beats (where the hook hands over, and the punchline); no whips, snap-zooms, punch-ins or slow push-ins for
+  decoration (`"push": 0`), and no cut inside a sentence just to change the framing. Before sharing, look at the
+  frames around every cut and check that no effect is there for decoration. The second remake
+  (`R1_worst_part_of_being_rich`, 8 cuts, 2 effects) is waiting for his verdict; don't make the other Reels until
+  he says so. The old dark letterboxed frame (headline, one
   landscape panel, a small subtitle under it) is still there without `"frame"`. Avoid shots with big brand logos
   (the Salomon and Harley-Davidson shirts in the Pokemon and kitchen clips). Full Kick VODs can't be downloaded from
   a cloud session, only his Kick clips. Footage only from TJR's own sources (kick.com/tjr, YouTube @TJRTrades and
