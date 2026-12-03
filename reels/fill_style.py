@@ -16,7 +16,9 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
             "hook_place": "cam_bottom" is the earlier look: no band, the facecam from the very top (y 0-698) and
             the hook in white capitals along its bottom (L4 and the 2 Dec batch)
   game      fills everything below a thin line down to the progress bar, cropped to fill: "game_x" picks the part shown
-            (default: the middle, pushed off the streamer's own facecam when that sits at an edge)
+            (default: the middle, pushed off the streamer's own facecam when that sits at an edge). "game_zoom" (1.0;
+            e.g. 1.16) crops tighter, so "game_y" (source pixels from the top) can leave out a chat overlay along the
+            top edge (Arky's) and "game_x" the streamer's own cam at the side, with the action still in the picture
   captions  the creator's words ON the game but never in its centre (the user's standing rule, 2 Dec 2026: "don't make
             the captions just in the center of the GTA clip. Make it somewhere that it doesn't block the view of the
             GTA, but it has to be in the clip also"): along the game's top edge, right under the facecam (centre line
@@ -197,6 +199,23 @@ def hook_lines(clip: dict) -> list[str]:
     return [" ".join(ws[:k]), " ".join(ws[k:])]
 
 
+def game_crop(clip: dict, sw: float, sh: float, game_h: float, cam: list) -> tuple[float, float, float, float]:
+    """The part of the source shown in the game panel (x, y, w, h in source pixels): the panel's shape, the full
+    height unless "game_zoom" > 1 asks for a tighter crop, so that "game_y" can leave out a chat strip along the top
+    edge and "game_x" the streamer's own cam at the side. Always inside the source."""
+    zoom = max(1.0, float(clip.get("game_zoom", 1.0)))
+    gw = min(sw, sh * W / game_h) / zoom
+    gh = gw * game_h / W
+    gx = (sw - gw) / 2
+    if cam[0] * sw < gx < (cam[0] + cam[2]) * sw:               # the streamer's own cam at the left edge: step off it
+        gx = (cam[0] + cam[2]) * sw
+    elif cam[0] * sw < gx + gw < (cam[0] + cam[2]) * sw:        # ... or at the right edge
+        gx = cam[0] * sw - gw
+    gx = min(max(0.0, float(clip.get("game_x", gx))), sw - gw)
+    gy = min(max(0.0, float(clip.get("game_y", (sh - gh) / 2))), sh - gh)
+    return gx, gy, gw, gh
+
+
 def take(root: Path, clip: dict) -> tuple[str, float, float, list]:
     """The clip's one stretch of one source and its words. A clip whose beats jump is refused: no cuts, no joins."""
     bs = clip["beats"]
@@ -315,15 +334,7 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
     else:
         fw = int(round(cam_h * cw / ch / 2)) * 2
         face_box = [(W - fw) // 2, cam_y, (W + fw) // 2, cam_y + cam_h]
-    gw = min(sw, sh * W / game_h)                 # the game: full height, the width that fills the panel
-    gh = gw * game_h / W
-    gx = (sw - gw) / 2
-    if cam[0] * sw < gx < (cam[0] + cam[2]) * sw:               # the streamer's own cam at the left edge: step off it
-        gx = (cam[0] + cam[2]) * sw
-    elif cam[0] * sw < gx + gw < (cam[0] + cam[2]) * sw:        # ... or at the right edge
-        gx = cam[0] * sw - gw
-    gx = min(max(0.0, float(clip.get("game_x", gx))), sw - gw)
-    gy = min(max(0.0, float(clip.get("game_y", (sh - gh) / 2))), sh - gh)
+    gx, gy, gw, gh = game_crop(clip, sw, sh, game_h, cam)
     where = clip.get("caption_at", "top")
     if where not in CAP_AT:
         sys.exit(f"{clip['id']}: \"caption_at\" is \"top\" (default), \"low\" or \"middle\", not {where!r}")

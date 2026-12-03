@@ -74,6 +74,27 @@ class CaptionPlace(unittest.TestCase):
         self.assertLess(y + 55, (fs.GAME_Y + finish.SAFE_BOTTOM) / 2 - 150)
 
 
+class GameCrop(unittest.TestCase):
+    CAM = [0.757, 0.72, 0.243, 0.28]
+
+    def test_full_height_by_default(self):
+        gx, gy, gw, gh = fs.game_crop({"game_x": 600}, 1920, 1080, 950, self.CAM)
+        self.assertEqual((gy, round(gh)), (0, 1080))
+        self.assertAlmostEqual(gw / gh, fs.W / 950, places=3)
+
+    def test_zoom_lets_the_top_strip_and_the_side_cam_stay_out(self):
+        gx, gy, gw, gh = fs.game_crop({"game_zoom": 1.16, "game_y": 140, "game_x": 300}, 1920, 1080, 950, self.CAM)
+        self.assertEqual(gy, 140)                               # the chat strip along the top is out
+        self.assertLessEqual(gy + gh, 1080 + 1e-6)
+        self.assertLess(gx + gw, self.CAM[0] * 1920)            # so is the streamer's own cam
+        self.assertAlmostEqual(gw / gh, fs.W / 950, places=3)   # the panel's shape: nothing is stretched
+
+    def test_the_crop_never_leaves_the_source(self):
+        gx, gy, gw, gh = fs.game_crop({"game_zoom": 1.3, "game_y": 900, "game_x": 5000}, 1920, 1080, 950, self.CAM)
+        self.assertLessEqual(gx + gw, 1920 + 1e-6)
+        self.assertLessEqual(gy + gh, 1080 + 1e-6)
+
+
 class Hook(unittest.TestCase):
     def test_marks_and_emoji_are_removed_and_long_hooks_break_in_two(self):
         self.assertEqual(fs.hook_lines({"hook": "Lacy: back to *61%* 😭"}), ["LACY: BACK", "TO 61%"])

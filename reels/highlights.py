@@ -187,12 +187,19 @@ def pick(root: Path, name: str, rng: tuple[float, float] | None, want: int, gap:
     hype = 0.40 * cv["sound"] + 0.25 * cv["reaction"] + 0.20 * cv["words"] + 0.15 * cv["picture"]
     found: dict[int, str] = {}
 
+    slices = 12                                                # every part of the runtime gets looked at
+    step = (r1 - r0) / slices
+    cap = max(3, want // slices + 2)                           # no part of the video takes the whole shortlist
+
+    def part(p):
+        return min(slices - 1, int((p - r0) / step))
+
     def add(peaks, why, limit):
         k = 0
         for p in peaks:
             if k >= limit:
                 break
-            if all(abs(p - q) >= gap for q in found):
+            if all(abs(p - q) >= gap for q in found) and sum(part(q) == part(p) for q in found) < cap:
                 found[p] = why
                 k += 1
 
@@ -200,8 +207,6 @@ def pick(root: Path, name: str, rng: tuple[float, float] | None, want: int, gap:
     for key, label in (("reaction", "laughter / scream / cheer"), ("words", "what is said"), ("sound", "loudness"),
                        ("picture", "the picture changes fast")):
         add(top_peaks(cv[key], gap, 0.35, r0, r1), label, max(3, want // 8))
-    slices = 12                                                # every part of the runtime gets looked at
-    step = (r1 - r0) / slices
     for k in range(slices):
         a, b = int(r0 + k * step), int(r0 + (k + 1) * step)
         have = sum(a <= p < b for p in found)
