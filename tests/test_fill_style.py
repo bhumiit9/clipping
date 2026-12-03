@@ -122,8 +122,10 @@ class HostCircle(unittest.TestCase):
     def pick(self, clip, **rules):
         return fs.host_circle(self.tmp, {"id": "c", **clip}, {"channel": "page", **rules}, True)
 
-    def test_the_reaction_video_is_the_default_and_marked_ai(self):
-        hc = self.pick({})
+    def test_the_ai_reaction_video_is_never_the_default(self):
+        self.assertIsNone(self.pick({}))                                 # no AI content on the page's clips
+        self.assertIsNone(self.pick({"host_circle": True}))
+        hc = self.pick({"host_circle": "ai"})                            # only when the clip asks for it
         self.assertTrue(hc["ai"])
         self.assertEqual(hc["crop"], [1, 2, 3])
 
@@ -138,7 +140,7 @@ class HostCircle(unittest.TestCase):
         self.assertTrue(str(hc["talk"]).endswith("talk.png"))
         self.assertIsNone(self.pick({"host_circle": False}))
         self.assertIsNone(self.pick({}, host=False))                     # the campaign's host is off
-        self.assertTrue(self.pick({"host_circle": True}, host=False)["ai"])
+        self.assertIsNone(self.pick({"host_circle": True}, host=False))  # the AI video is opt-in per clip
 
 
 class FinishChecks(unittest.TestCase):

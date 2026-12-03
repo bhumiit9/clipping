@@ -130,6 +130,20 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   look draws a handle pill or an end card only when the campaign's rules.json (or the clip) sets `"handle"` /
   `"end_card"` because its brief asks for or allows it, and a logo only with `"logo": true` on the same grounds.
   With nothing set, none of them is drawn; the creator is named in the hook and the post caption.
+- **Rules for every @frameloots clip** (the user's standing rules, 3 Dec 2026, sent with the Nogla campaign):
+  - The stream's single biggest moment, and only one that is not already on Instagram. Never two clips from the
+    same footage on the page in one day.
+  - The first frame has a full headline in a high-contrast box at the top: the creator, what happened, and a number
+    or a stake, off faces. `fill_style.py` draws it by default (black capitals on a white box in its own dark band
+    under the apps' top bar, the facecam starting right below it; `"hook_lines"` picks the breaks). Clips made
+    before this keep `"hook_place": "cam_bottom"`.
+  - Open on the reaction or the action: no dead first second.
+  - The post caption is one line retelling the moment with a number or a question, then the campaign's hashtags
+    and at most 3 others. No creator promo lines and no outside links.
+  - Keep the L4 look, captions on the game but never in its middle, reference Reels for ideas only.
+  - **No AI content on @frameloots clips**: no AI reaction video in the host circle (`"host_circle": "ai"` is no
+    longer set on any clip; this replaces the AI circle as the fill look's default above), no AI visuals, no AI
+    voice. New-campaign clips go out first, to beat duplicates.
 - Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and
   the action must be fully visible at every sampled point.
 - Page host (`reels\host.py`): rules.json `"host": true / false` decides per campaign; missing or null = the page's

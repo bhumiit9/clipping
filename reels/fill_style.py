@@ -5,10 +5,15 @@ usage: fill_style.py <campaign> [clip ids] [--no-host]      (edit_viral.py calls
 The @frameloots Instagram default since 2 Dec 2026 (the user's call, after his 27 Nov Reel "Lucia died and he lost
 it": "make frame like this ... the captions are different also ... make the host small circle for the first 3-4
 seconds on the video in side somewhere", then "Go ahead" on the preview). What it draws (1080x1920):
-  facecam   full width on top (y 0-698), cropped to fill
-  hook      one or two short lines in white capitals with a black outline along the bottom of the facecam, the
-            whole clip, under the creator's face (frame_check.py looks for the face above it)
-  game      fills everything below a thin line (y 702-1908), cropped to fill: "game_x" picks the part shown
+  headline  the full line (creator, what happened, a number or stake) in black capitals on a white box, in its own
+            dark band at the top of the picture under the apps' top bar, from the first frame to the last (the
+            default since 3 Dec 2026; "hook_lines" picks the breaks, up to three lines). The facecam starts right
+            under it, so the box never sits on a face
+  facecam   full width under the headline, "cam_h" tall (default 440), cropped to fill; "cam_fit": "whole" shows a
+            small square facecam whole, centred, with a dark blur of itself at the sides (Nogla, Emerome).
+            "hook_place": "cam_bottom" is the earlier look: no band, the facecam from the very top (y 0-698) and
+            the hook in white capitals along its bottom (L4 and the 2 Dec batch)
+  game      fills everything below a thin line down to the progress bar, cropped to fill: "game_x" picks the part shown
             (default: the middle, pushed off the streamer's own facecam when that sits at an edge)
   captions  the creator's words ON the game but never in its centre (the user's standing rule, 2 Dec 2026: "don't make
             the captions just in the center of the GTA clip. Make it somewhere that it doesn't block the view of the
@@ -33,10 +38,9 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
             clip that i gave"), else the drawn host (idle.png, then talk.png: its surprised face). On when the
             campaign's host is on (rules.json "host", else the page default) or the clip says "host_circle": true;
             "host_circle": "drawn" picks the drawn host, false and --no-host leave it out.
-            The reaction video is AI-generated: every post with it carries the AI label (the clip is listed with
-            "ai": true in clips\host_used.json). A campaign whose rules.json says "ai_visuals_banned" (Reach) gets it
-            only on a clip that says "host_circle": "ai", set when the user asks for it on that clip; otherwise the
-            circle is left out there and the render says so
+            The reaction video is AI-generated, and since 3 Dec 2026 the page's clips carry no AI content: it is
+            used only on a clip that says "host_circle": "ai" (the clip is then listed with "ai": true in
+            clips\host_used.json); otherwise the circle is left out and the render says so
 One unbroken stretch of one source, like every clip: no cuts, no joins.
 
 A clip is drawn this way when its edit.json entry says "layout": "fill", or says "layout": "stack" and the channel
@@ -74,6 +78,7 @@ SAFE_BOTTOM = 1497                            # Instagram's own caption block st
 CAP_AT = {"low": SAFE_BOTTOM - 67, "top": GAME_Y + 84, "middle": GAME_Y + int(0.30 * GAME_H)}
 CAP_MAX_W = 712                               # the apps' button column covers the right of the lower half
 HOOK_TOP = CAM_H - 178                        # the hook's band along the bottom of the facecam
+HEADLINE_Y = 252                              # the headline box's top: just under the apps' top bar
 CIRCLE, CIRCLE_AT, CIRCLE_S = 236, (48, GAME_Y + 36), 3.7
 _MONT = "/usr/share/fonts/opentype/montserrat/Montserrat-Black.otf"
 FONT = os.environ.get("CLIPPER_FONT_FILL") or (_MONT if Path(_MONT).exists() else fonts.font("black"))
@@ -181,7 +186,7 @@ def hook_lines(clip: dict) -> list[str]:
     """The hook as one or two lines of capitals: "hook_lines" as given, else the hook without its "*" marks and
     emoji, broken near the middle when it is longer than three words."""
     if clip.get("hook_lines"):
-        return [str(h).upper() for h in clip["hook_lines"]][:2]
+        return [str(h).upper() for h in clip["hook_lines"]][:3]
     txt = re.sub(r"[*☀-➿️‍]|[\U0001F000-\U0001FAFF]", "", clip.get("hook") or "")
     ws = txt.upper().split()
     if len(ws) <= 3:
@@ -218,10 +223,15 @@ def host_circle(root: Path, clip: dict, rules: dict, allow: bool) -> dict | None
     if want != "drawn" and video:
         if not video.exists():
             sys.exit(f"{clip['id']}: the circle's reaction video is missing: {video} (kept out of git: copy it back)")
-        if rules.get("ai_visuals_banned") and want != "ai":
-            print(f"   {clip['id']}: no host circle: this campaign bans AI-generated visuals and the circle's video is "
-                  'AI-generated ("host_circle": "ai" only when the user asks for it on this clip, "drawn" for the drawn host)')
+        if want != "ai":
+            # no AI content on the page's clips (the user's rule, 3 Dec 2026): the AI reaction video is never the
+            # default any more, whatever the campaign allows
+            print(f"   {clip['id']}: no host circle: its video is AI-generated and the page's clips carry no AI content "
+                  '("host_circle": "drawn" for the drawn host)')
             return None
+        if rules.get("ai_visuals_banned"):
+            print(f"   {clip['id']}: WARNING: an AI-generated circle on a campaign that bans AI visuals: tell the user "
+                  "again before this clip is entered")
         return {**out, "video": video, "crop": cfg.get("circle_crop") or [0, 0, 720], "ai": True}
     return {**out, "idle": folder / cfg.get("idle", "idle.png"), "talk": folder / cfg.get("talk", "talk.png")}
 
@@ -236,42 +246,79 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
     cam = clip.get("cam")
     if not cam:
         sys.exit(f"{clip['id']}: a fill clip needs \"cam\": [x, y, w, h] (the streamer's facecam in the source, 0-1)")
-    cx, cy, cw, ch = cam[0] * sw, cam[1] * sh, cam[2] * sw, cam[3] * sh
-    want = W / CAM_H                              # crop the facecam to the panel's shape
-    if cw / ch > want:
-        nx = ch * want
-        cx, cw = cx + (cw - nx) * float(clip.get("cam_focus_x", 0.5)), nx
-    else:
-        ny = cw / want
-        cy, ch = cy + (ch - ny) * float(clip.get("cam_focus_y", 0.5)), ny
-    gw = sh * W / GAME_H                          # the game: full height, the width that fills the panel
-    gx = (sw - gw) / 2
-    if cam[0] * sw < gx < (cam[0] + cam[2]) * sw:               # the streamer's own cam at the left edge: step off it
-        gx = (cam[0] + cam[2]) * sw
-    elif cam[0] * sw < gx + gw < (cam[0] + cam[2]) * sw:        # ... or at the right edge
-        gx = cam[0] * sw - gw
-    gx = min(max(0.0, float(clip.get("game_x", gx))), sw - gw)
     tmp = Path(tempfile.mkdtemp(prefix="fill_"))
     layout, inputs = [], []
 
     def add(img: Image.Image, card: str, t0: float, t1: float, box: list[int], timed: bool = True) -> None:
         p = tmp / f"{len(inputs):03d}_{card}.png"
-        img.save(p)
-        inputs.append((p, t0, t1))
+        bb = img.getbbox() or (0, 0, 2, 2)      # only the drawn part goes to ffmpeg: a full-frame layer per caption
+        bb = (bb[0] // 2 * 2, bb[1] // 2 * 2, min(W, bb[2] + 2), min(H, bb[3] + 2))   # took 8 GB on a 100-word clip
+        img.crop(bb).save(p)
+        inputs.append((p, t0, t1, bb[0], bb[1]))
         layout.append({"card": card, "box": box, **({"t": [round(t0, 3), round(t1, 3)]} if timed else {})})
 
+    # ---- the headline first: its height decides where the facecam starts
     hook = hook_lines(clip)
-    if hook:
+    place = clip.get("hook_place", "box")
+    cam_y, cam_h = 0, CAM_H
+    if hook and place == "box":
+        # the headline (every @frameloots clip since 3 Dec 2026): the full line in black on a white box, in its own
+        # dark band at the top of the picture, under the apps' top bar. The facecam starts right below it, so the
+        # box can never sit on a face
+        img, d = canvas()
+        size = 58
+        while size > 40 and max(line_w([(h, BLACK, size)], 14) for h in hook) > W - 150:
+            size -= 2
+        step, pad = int(size * 1.16), 22
+        bw = int(max(line_w([(h, BLACK, size)], 14) for h in hook)) + 2 * pad + 12
+        top = int(clip.get("headline_y", HEADLINE_Y))
+        bh = step * len(hook) + 2 * pad - int(size * 0.16)
+        x0 = (W - bw) // 2
+        d.rounded_rectangle([x0, top, x0 + bw, top + bh], 18, fill=(252, 252, 252, 255))
+        f = font(size)
+        for k, h in enumerate(hook):
+            d.text((W / 2, top + pad + step * k + size * 0.5), h, font=f, fill=(12, 12, 14), anchor="mm")
+        add(img, "hook", 0, dur, [x0, top, x0 + bw, top + bh], timed=False)
+        cam_y = (top + bh + 16) // 2 * 2
+        cam_h = int(clip.get("cam_h", 440)) // 2 * 2
+    game_y = cam_y + cam_h + LINE
+    game_h = H - game_y - BAR
+    face_box = [0, cam_y, W, cam_y + cam_h] if cam_y else [0, 0, W, HOOK_TOP]
+    if hook and place != "box":
         img, d = canvas()
         size = 56
         while size > 36 and max(line_w([(h, WHITE, size)]) for h in hook) + 14 > CAP_MAX_W + 120:
             size -= 2
         boxes = [line(d, CAM_H - 128 + 68 * k + (34 if len(hook) == 1 else 0), [(h, WHITE, size)], 7) for k, h in enumerate(hook)]
         add(img, "hook", 0, dur, [min(b[0] for b in boxes), boxes[0][1], max(b[2] for b in boxes), boxes[-1][3]], timed=False)
+
+    # ---- the facecam and the game
+    cx, cy, cw, ch = cam[0] * sw, cam[1] * sh, cam[2] * sw, cam[3] * sh
+    whole = clip.get("cam_fit") == "whole"        # a small square facecam: shown whole, centred, a blur of it at the sides
+    if not whole:
+        want = W / cam_h                          # crop the facecam to the panel's shape
+        if cw / ch > want:
+            nx = ch * want
+            cx, cw = cx + (cw - nx) * float(clip.get("cam_focus_x", 0.5)), nx
+        else:
+            ny = cw / want
+            cy, ch = cy + (ch - ny) * float(clip.get("cam_focus_y", 0.5)), ny
+    else:
+        fw = int(round(cam_h * cw / ch / 2)) * 2
+        face_box = [(W - fw) // 2, cam_y, (W + fw) // 2, cam_y + cam_h]
+    gw = min(sw, sh * W / game_h)                 # the game: full height, the width that fills the panel
+    gh = gw * game_h / W
+    gx = (sw - gw) / 2
+    if cam[0] * sw < gx < (cam[0] + cam[2]) * sw:               # the streamer's own cam at the left edge: step off it
+        gx = (cam[0] + cam[2]) * sw
+    elif cam[0] * sw < gx + gw < (cam[0] + cam[2]) * sw:        # ... or at the right edge
+        gx = cam[0] * sw - gw
+    gx = min(max(0.0, float(clip.get("game_x", gx))), sw - gw)
+    gy = min(max(0.0, float(clip.get("game_y", (sh - gh) / 2))), sh - gh)
     where = clip.get("caption_at", "top")
     if where not in CAP_AT:
         sys.exit(f"{clip['id']}: \"caption_at\" is \"top\" (default), \"low\" or \"middle\", not {where!r}")
-    cap_y = CAP_AT[where]
+    cap_y = {"top": game_y + 84, "low": SAFE_BOTTOM - 67, "middle": game_y + int(0.30 * game_h)}[where]
     end = clip.get("end_card") or rules.get("end_card")
     end_t = dur - float(clip.get("end_card_s", 1.2)) if end else dur
     for k, card in enumerate(cards(words, s0, end_t)):
@@ -288,7 +335,7 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         logo = 96 if clip.get("logo") else 0
         pw, ph = int(tw) + 72 + logo, 96
         # the pill keeps clear of the captions: along the game's top edge when they sit low, else above the apps' block
-        x0, y0 = (W - pw) // 2, int(clip.get("handle_y", SAFE_BOTTOM - 8 - ph if where != "low" else GAME_Y + 36))
+        x0, y0 = (W - pw) // 2, int(clip.get("handle_y", SAFE_BOTTOM - 8 - ph if where != "low" else game_y + 36))
         d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], 16, fill=(14, 14, 18, 235))
         if logo:
             d.rounded_rectangle([x0, y0, x0 + logo, y0 + ph], 16, fill=(145, 70, 255, 255))
@@ -297,11 +344,11 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         add(img, "handle", 0, dur, [x0, y0, x0 + pw, y0 + ph], timed=False)
     if end:
         img, d = canvas()
-        b1 = line(d, GAME_Y + 92, [(str(end[0]).upper(), WHITE, 50)], 6)
-        b2 = line(d, GAME_Y + 160, [(str(end[1]), YELLOW, 44)], 6) if len(end) > 1 else b1
+        b1 = line(d, game_y + 92, [(str(end[0]).upper(), WHITE, 50)], 6)
+        b2 = line(d, game_y + 160, [(str(end[1]), YELLOW, 44)], 6) if len(end) > 1 else b1
         add(img, "endcard", end_t, dur, [min(b1[0], b2[0]), b1[1], max(b1[2], b2[2]), b2[3]])
     hc = host_circle(root, clip, rules, with_host)
-    hx, hy = clip.get("host_circle_at", CIRCLE_AT)
+    hx, hy = clip.get("host_circle_at", (CIRCLE_AT[0], game_y + 36))
     if hc and not hc.get("video"):
         swap = min(0.35, hc["until"] / 3)                        # it looks, then its surprised face
         for key, t0, t1 in (("idle", 0.0, swap), ("talk", swap, hc["until"])):
@@ -310,19 +357,30 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
             add(img, f"host_{key}", t0, t1, [hx, hy, hx + CIRCLE, hy + CIRCLE])
 
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{s0:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
-    for p, _, _ in inputs:
+    for p, *_ in inputs:
         cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", str(p)]
-    fc = [f"[0:v]fps={FPS},split=2[a][b]",
-          f"[a]crop={cw:.0f}:{ch:.0f}:{cx:.0f}:{cy:.0f},scale={W}:{CAM_H}:flags=lanczos,setsar=1[cam]",
-          f"[b]crop={gw:.0f}:{sh}:{gx:.0f}:0,scale={W}:{GAME_H}:flags=lanczos,setsar=1[game]",
+    if whole:
+        camf = [f"[a]crop={cw:.0f}:{ch:.0f}:{cx:.0f}:{cy:.0f},split=2[a0][a1]",
+                f"[a0]scale={W}:{cam_h}:force_original_aspect_ratio=increase,crop={W}:{cam_h},gblur=sigma=30,"
+                "lutrgb=r='val*0.45':g='val*0.45':b='val*0.45',format=gbrp[abg]",
+                f"[a1]scale=-2:{cam_h}:flags=lanczos,format=gbrp[afg]",
+                "[abg][afg]overlay=(W-w)/2:0,format=yuv420p,setsar=1[cam]"]
+    else:
+        camf = [f"[a]crop={cw:.0f}:{ch:.0f}:{cx:.0f}:{cy:.0f},scale={W}:{cam_h}:flags=lanczos,setsar=1[cam]"]
+    stack = "[cam][ln][game][track]vstack=inputs=4[v0]"
+    if cam_y:
+        camf.append(f"color=c=0x0c0c10:s={W}x{cam_y}:r={FPS}:d={dur:.3f}[band]")
+        stack = "[band][cam][ln][game][track]vstack=inputs=5[v0]"
+    fc = [f"[0:v]fps={FPS}:start_time=0,format=yuv420p,split=2[a][b]", *camf,
+          f"[b]crop={gw:.0f}:{gh:.0f}:{gx:.0f}:{gy:.0f},scale={W}:{game_h}:flags=lanczos,setsar=1[game]",
           f"color=c=0x8a93a3:s={W}x{LINE}:r={FPS}:d={dur:.3f}[ln]",
           f"color=c=0x1a1a1a:s={W}x{BAR}:r={FPS}:d={dur:.3f}[track]",
           f"color=c=0xFFDD00:s={W}x{BAR}:r={FPS}:d={dur:.3f}[fill]",
-          "[cam][ln][game][track]vstack=inputs=4[v0]",
+          stack,
           f"[v0][fill]overlay=x='-W+W*t/{dur:.3f}':y={H - BAR}[v1]"]
     last = "v1"
-    for k, (_, t0, t1) in enumerate(inputs):                    # half-open: one card ends as the next begins
-        fc.append(f"[{last}][{k + 1}:v]overlay=0:0:enable='gte(t,{t0:.3f})*lt(t,{t1:.3f})'[o{k}]")
+    for k, (_, t0, t1, ox, oy) in enumerate(inputs):            # half-open: one card ends as the next begins
+        fc.append(f"[{last}][{k + 1}:v]overlay={ox}:{oy}:enable='gte(t,{t0:.3f})*lt(t,{t1:.3f})'[o{k}]")
         last = f"o{k}"
     if hc and hc.get("video"):                                  # the reaction video, cut to a circle with a white ring
         n = len(inputs) + 1
@@ -352,7 +410,7 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         sys.exit(f"ffmpeg failed for {clip['id']}:\n{r.stderr[-1500:]}")
     # where the text sits, for finish.py and frame_check.py. The face is looked for above the hook; the game is not
     # marked as protected: in this look the captions sit on it by design
-    layout.append({"card": "face", "protected": "face", "box": [0, 0, W, HOOK_TOP]})
+    layout.append({"card": "face", "protected": "face", "box": face_box})
     lp = root / "clips" / "layout.json"
     lay = load(lp, {})
     lay[clip["id"]] = layout

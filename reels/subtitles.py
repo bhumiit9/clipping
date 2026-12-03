@@ -186,6 +186,7 @@ def main() -> None:
         mp = float(plan.get(c["id"], {}).get("min_prob", min_p))   # lower it where --deep confirmed the quiet words
         words = [[w[0], w[1], fix(w[2])] for ln in lines if ln["n"] not in drop for w in ln["words"]
                  if w[3] >= mp and s0 <= w[0] < e0]
+        words = [w for w in words if w[2].strip()]                 # a fix to "" takes a misheard word out
         # words heard again with --deep (several models agreeing) that the first pass missed: shouts like "WHAT?!"
         words = sorted(words + [list(x) for x in plan.get(c["id"], {}).get("add") or []])
         # one take: one beat holds the whole stretch and its words (edit_viral.py renders it in one go)
