@@ -1083,6 +1083,10 @@ def main():
         if screen_frame.wants(clip):
             screen_frame.render(root, clip)
             continue
+        import fx_edit                       # the effects edit ("layout": "fx": TJR Reels only)
+        if fx_edit.wants(clip):
+            fx_edit.render(root, clip)
+            continue
         with tempfile.TemporaryDirectory() as td:
             build_clip(root, clip, Path(td))
 
