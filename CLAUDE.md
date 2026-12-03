@@ -11,6 +11,12 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   clips count as options when they still have footage and budget), and after the user picks and says yes, joins it,
   downloads brief + footage, and continues into campaign-pack. Full pipeline: find-campaigns → campaign-pack →
   meta-schedule.
+- **find-highlights** skill (the user's own, added 3 Dec 2026: "the problem we are facing is ... finding the exact
+  highlight ... perfectly"): how moments are picked from now on, before any clip is cut from a campaign video. The
+  whole video start to finish, at least 25 candidates, each scored 1-10 on hook, stands alone, peak, payoff and
+  share value, a ranked top 10 with timestamps checked against the footage, and **nothing is cut until he approves
+  the list**. `find_moments.py`, `hype_moments.py`, `judge.py` and `sound_events.py` are still there as tools for
+  its steps (transcript, loud moments, sounds), not as the picker; whether they go is his call.
 - **channel-review** skill ("review <channel>"): the learning loop (plus `reels\scout.py`: weekly watchlist scout →
   `hook_bank.md` and `content_map.md`; hits get 3 remakes, flops get one lesson via `learn.py lesson`). Pulls post results in Chrome, joins them with
   each clip's recipe (`reels\learn.py`) and writes `learn\<channel>\playbook.md`: do more, stop, test next. One
