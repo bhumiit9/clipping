@@ -159,6 +159,13 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   Stake win. The trading page is new and not open yet: files and a private download page only.
 - Before calling a clip done, run `reels\frame_check.py <campaign>` and look at its contact sheets: the face and
   the action must be fully visible at every sampled point.
+- **Watch the whole clip before sharing it** (the user, 3 Dec 2026, on E1: "The face is stuck on the second reel,
+  why dont you see it yourslef and then share"). A streamer's webcam can hang on one frame for hours while the game
+  goes on (Emerome's did for her whole stream), and five still frames can't show it. `frame_check.py` now watches the
+  facecam panel through the full length, two frames a second, and reports a camera that barely changes for 5 s or
+  for half the clip. When the footage has no live face (camera frozen or off, or a cartoon avatar such as
+  MoomooClover's), never show the frozen one: pick a stretch where the camera is live, or set `"cam": false` so the
+  fill look shows the game from the headline down. Check the camera in the source before picking the moment.
 - Page host (`reels\host.py`): rules.json `"host": true / false` decides per campaign; missing or null = the page's
   default in `hosts\<channel>\host.json`: **on for every clip of all three pages, campaign and organic** (Loot,
   Echo, Cammy; Instagram had cut @clipscartell's reach for unoriginal content). Read `host_note` and the brief first

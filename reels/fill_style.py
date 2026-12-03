@@ -9,6 +9,8 @@ seconds on the video in side somewhere", then "Go ahead" on the preview). What i
             dark band at the top of the picture under the apps' top bar, from the first frame to the last (the
             default since 3 Dec 2026; "hook_lines" picks the breaks, up to three lines). The facecam starts right
             under it, so the box never sits on a face
+  no camera "cam": false when the stream has no live face to show (camera off, a cartoon avatar, or a webcam hung
+            on one frame: Emerome's, 3 Dec 2026): the game starts right under the headline. Never show a frozen face.
   facecam   full width under the headline, "cam_h" tall (default 440), cropped to fill; "cam_fit": "whole" shows a
             small square facecam whole, centred, with a dark blur of itself at the sides (Nogla, Emerome).
             "hook_place": "cam_bottom" is the earlier look: no band, the facecam from the very top (y 0-698) and
@@ -244,8 +246,12 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
                                     "stream=width,height", "-of", "json", str(src)], capture_output=True, text=True).stdout)
     sw, sh = pr["streams"][0]["width"], pr["streams"][0]["height"]
     cam = clip.get("cam")
-    if not cam:
-        sys.exit(f"{clip['id']}: a fill clip needs \"cam\": [x, y, w, h] (the streamer's facecam in the source, 0-1)")
+    no_cam = cam is False                         # "cam": false: the streamer has no usable camera (off, a cartoon
+    if not cam and not no_cam:                    # avatar, or hung on one frame): the game takes the panel's place
+        sys.exit(f"{clip['id']}: a fill clip needs \"cam\": [x, y, w, h] (the streamer's facecam in the source, 0-1), "
+                 "or \"cam\": false when the stream has no live camera")
+    if no_cam and clip.get("hook_place", "box") != "box":
+        sys.exit(f"{clip['id']}: \"cam\": false goes with the headline box (the hook has no facecam to sit on)")
     tmp = Path(tempfile.mkdtemp(prefix="fill_"))
     layout, inputs = [], []
 
@@ -280,8 +286,8 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
             d.text((W / 2, top + pad + step * k + size * 0.5), h, font=f, fill=(12, 12, 14), anchor="mm")
         add(img, "hook", 0, dur, [x0, top, x0 + bw, top + bh], timed=False)
         cam_y = (top + bh + 16) // 2 * 2
-        cam_h = int(clip.get("cam_h", 440)) // 2 * 2
-    game_y = cam_y + cam_h + LINE
+        cam_h = 0 if no_cam else int(clip.get("cam_h", 440)) // 2 * 2
+    game_y = cam_y + cam_h + (0 if no_cam else LINE)
     game_h = H - game_y - BAR
     face_box = [0, cam_y, W, cam_y + cam_h] if cam_y else [0, 0, W, HOOK_TOP]
     if hook and place != "box":
@@ -293,9 +299,12 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         add(img, "hook", 0, dur, [min(b[0] for b in boxes), boxes[0][1], max(b[2] for b in boxes), boxes[-1][3]], timed=False)
 
     # ---- the facecam and the game
+    cam = cam or [0.0, 0.0, 0.0, 0.0]
     cx, cy, cw, ch = cam[0] * sw, cam[1] * sh, cam[2] * sw, cam[3] * sh
-    whole = clip.get("cam_fit") == "whole"        # a small square facecam: shown whole, centred, a blur of it at the sides
-    if not whole:
+    whole = clip.get("cam_fit") == "whole" and not no_cam   # a small square facecam: shown whole, centred, a blur of it at the sides
+    if no_cam:
+        face_box = None
+    elif not whole:
         want = W / cam_h                          # crop the facecam to the panel's shape
         if cw / ch > want:
             nx = ch * want
@@ -365,15 +374,17 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
                 "lutrgb=r='val*0.45':g='val*0.45':b='val*0.45',format=gbrp[abg]",
                 f"[a1]scale=-2:{cam_h}:flags=lanczos,format=gbrp[afg]",
                 "[abg][afg]overlay=(W-w)/2:0,format=yuv420p,setsar=1[cam]"]
+    elif no_cam:
+        camf = []
     else:
         camf = [f"[a]crop={cw:.0f}:{ch:.0f}:{cx:.0f}:{cy:.0f},scale={W}:{cam_h}:flags=lanczos,setsar=1[cam]"]
     stack = "[cam][ln][game][track]vstack=inputs=4[v0]"
     if cam_y:
         camf.append(f"color=c=0x0c0c10:s={W}x{cam_y}:r={FPS}:d={dur:.3f}[band]")
-        stack = "[band][cam][ln][game][track]vstack=inputs=5[v0]"
-    fc = [f"[0:v]fps={FPS}:start_time=0,format=yuv420p,split=2[a][b]", *camf,
+        stack = "[band][game][track]vstack=inputs=3[v0]" if no_cam else "[band][cam][ln][game][track]vstack=inputs=5[v0]"
+    fc = [f"[0:v]fps={FPS}:start_time=0,format=yuv420p" + (",null[b]" if no_cam else ",split=2[a][b]"), *camf,
           f"[b]crop={gw:.0f}:{gh:.0f}:{gx:.0f}:{gy:.0f},scale={W}:{game_h}:flags=lanczos,setsar=1[game]",
-          f"color=c=0x8a93a3:s={W}x{LINE}:r={FPS}:d={dur:.3f}[ln]",
+          *([] if no_cam else [f"color=c=0x8a93a3:s={W}x{LINE}:r={FPS}:d={dur:.3f}[ln]"]),
           f"color=c=0x1a1a1a:s={W}x{BAR}:r={FPS}:d={dur:.3f}[track]",
           f"color=c=0xFFDD00:s={W}x{BAR}:r={FPS}:d={dur:.3f}[fill]",
           stack,
@@ -410,7 +421,8 @@ def render(root: Path, clip: dict, with_host: bool = True) -> Path:
         sys.exit(f"ffmpeg failed for {clip['id']}:\n{r.stderr[-1500:]}")
     # where the text sits, for finish.py and frame_check.py. The face is looked for above the hook; the game is not
     # marked as protected: in this look the captions sit on it by design
-    layout.append({"card": "face", "protected": "face", "box": face_box})
+    if face_box:
+        layout.append({"card": "face", "protected": "face", "box": face_box})
     lp = root / "clips" / "layout.json"
     lay = load(lp, {})
     lay[clip["id"]] = layout
