@@ -54,7 +54,7 @@ make_photo_frame.py (builds the desk frames in frames\ from the real desk photos
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old
 drawn frame, not used) · render.py (old TV-frame style) · sound_events.py (hears laughter, screams, cheers, gasps; optional, needs mediapipe + models\yamnet.tflite) · judge.py (the nine-part content score the agent gives each shortlisted moment: hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch; under the channel's `min_judge`, default 60, is dropped) · post_api.py (the Instagram and YouTube APIs: status and read-only checks; posting through it is off since 2 Dec 2026, see "Posting route") · frame_check.py (contact sheet at 10-90 % of each clip, face found in the facecam panel, no text on the face or game, no camera change inside the clip: look at it before calling a clip done) · subtitles.py (speech subtitles, the default for every talking clip: re-transcribes the clip's own stretch with the voice filtered, lists the lines to mark game dialogue, song lyrics or unclear lines in plan\subtitles.json, then writes the creator's words into edit.json; low-confidence words left out) · shots.py (camera cuts and dissolves in footage and the longest single shots, with a 1-per-second grid to check them: every clip sits inside one shot) · finish.py (last step per clip: sound normalised to -14 LUFS with the picture untouched, file checked against each platform, text checked against the zones the apps cover; a FAIL blocks the clip) · predict.py (pre-publish score out of 100 with weak seconds and fixes, incl. the story arc: open high, spike in 10 s, keep peaking; the pass-mark gate) · make_covers.py · check_plan.py (rules check incl. the ~125-character feed cut on Instagram captions, writes schedule.csv/.ics) · retention.py (retention curve of one clip from YouTube Studio or a reel's Instagram insights: opening loss, drops named by beat, bleed) · hook_shapes.md (standing list of hook shapes that fit clips) ·
 screen_frame.py (a clip on a green-screen room frame, @loudclipps' frame D: `"layout": "screen"`) ·
-fx_edit.py (the effects edit, TJR Reels only: jump cuts, glitch, flash, whip, snap-zoom and shake hits, glow, a dark letterboxed frame; `"layout": "fx"`) ·
+fx_edit.py (the effects edit, TJR Reels only: jump cuts, glitch, flash, whip, snap-zoom and shake hits, glow; `"layout": "fx"`, and `"frame": "full"` for the full-screen story cut with B-roll under his voice and one-word subtitles) ·
 voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for VoiceStudio) · templates\plan_pdf_template.py
 
 ## Rules that always apply
@@ -148,9 +148,21 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
 - **TJR Reels use the effects edit** (the user's words, 3 Dec 2026: "We don't need to just add captions and hook.
   We just need transitions, editings, glitches, and more effects on the reel."): fast cuts, transitions, glitch
   hits, flashes, glow and punch-ins, on his real voice (`reels\fx_edit.py`, `"layout": "fx"`, `"cuts": true`).
-  This replaces the one-take rule **for the TJR campaign only**; every other page keeps one unbroken take. The
-  frame is dark and letterboxed: the headline box on top, one landscape panel, a small centred subtitle under it,
-  never text on the picture. Footage only from TJR's own sources (kick.com/tjr, YouTube @TJRTrades and
+  This replaces the one-take rule **for the TJR campaign only**; every other page keeps one unbroken take.
+  **His first three TJR Reels were rejected** (3 Dec 2026, relayed from his TJR chat: no flow or story, clips start
+  and stop at random points, no hook, nothing taken from his reference Reel Df0LNRqMuZ3, the picture under half the
+  screen with an empty dark band; "he wants real editing: cutting and adding frames from other footage"). So a TJR
+  Reel is now a story cut (`"frame": "full"`): the strongest line in the first second with the headline box; setup,
+  turn, payoff, starting where the moment starts and ending on the punchline, never mid-sentence (put every sound
+  cut in a pause: check the loudness around it); the picture fills the 9:16 screen (9:16 crop, his face below the
+  headline box); cutaways to B-roll from his own footage that matches the words (trading screens, his watch, his
+  chain, cars with him) while his voice carries on, with the effects on the cuts; ONE bold teal word at a time as
+  the subtitle, on the picture but off his face, at most 712 px wide and above y=1497. A B-roll shot of him talking
+  shows his mouth saying other words: crop it out. Make one Reel first so he can steer. The remake
+  (`R1_worst_part_of_being_rich`) is waiting for his verdict; the old dark letterboxed frame (headline, one
+  landscape panel, a small subtitle under it) is still there without `"frame"`. Avoid shots with big brand logos
+  (the Salomon and Harley-Davidson shirts in the Pokemon and kitchen clips). Full Kick VODs can't be downloaded from
+  a cloud session, only his Kick clips. Footage only from TJR's own sources (kick.com/tjr, YouTube @TJRTrades and
   @TRichesTrades), never another page's edit; TJR clearly on screen; `#TJR` in the caption; no logos or
   watermark: his Kick stream carries a sponsor badge bottom-right and sometimes an overlay strip along the bottom,
   so every `"crop"` leaves them out. No AI footage, voice or host. What works there: TJR on camera with one strong

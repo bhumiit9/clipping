@@ -21,6 +21,19 @@ edit.json, one entry per clip:
   "accent": "#00E676" (subtitle highlight, line and glow)
 No transition sounds (no whoosh, in any clip). No text on the picture. The voice is his own: stretches are joined
 with 10 ms fades and nothing is sped up.
+
+"frame": "full" (the look since his first three TJR Reels came back, 3 Dec 2026: "no flow or story ... he wants real
+editing: cutting and adding frames from other footage", the picture "under half the screen"):
+  picture   fills the whole 9:16 screen: "crop" is 9:16 ([x, y, 608, 1080] of a 1080p source)
+  headline  the same white box at the top, over the picture: frame him so that his face sits below it
+  subtitle  ONE bold word at a time in the accent colour with a dark outline and a small pop, like his reference
+            Reel; on the picture but off his face ("sub_y": the word's centre line, default 1300), never wider
+            than 712 px and ending above y=1497. Swear words are left out. "face": [x0, y0, x1, y1] (finished
+            frame) is the area no text may touch: finish.py checks it
+  B-roll    a stretch can show another file of his own footage while his voice carries on: "pic": that file's stem
+            in source\, "pic_start": where its picture starts, "pic_speed": 0.5 for slow motion, with its own
+            "crop", "zoom", "focus" and "in". Cut to it in the middle of a sentence by splitting the stretch in two:
+            stretches that follow each other in the source without a gap keep one unbroken run of sound
 """
 from __future__ import annotations
 
@@ -41,6 +54,7 @@ import fill_style as fs  # noqa: E402
 W, H, FPS = fs.W, fs.H, fs.FPS
 PANEL_H = 900
 SUB_SIZE, SUB_MAX_W = 50, fs.CAP_MAX_W
+POP = (1.16, 1.07)                               # the full-frame word's first two frames, then its own size
 IN_LEN = {"cut": 0, "flash": 5, "glitch": 6, "zoom": 6, "whip": 5, "shake": 7, "punch": 7}
 
 
@@ -80,6 +94,46 @@ def words_out(tl: list[dict]) -> list[list]:
             if t0 is not None:
                 out.append([t0, min(t0 + (float(w[1]) - float(w[0])), (s["f0"] + s["n"]) / FPS), w[2], i])
     return out
+
+
+def full(clip: dict) -> bool:
+    return clip.get("frame") == "full"
+
+
+def sound_runs(tl: list[dict]) -> list[list[float]]:
+    """[start, seconds] of each run of sound: stretches that follow each other in the source without a gap are one
+    run (a picture cut under his voice), so no fade lands in the middle of a word."""
+    runs: list[list[float]] = []
+    for s in tl:
+        if runs and abs(float(s["start"]) - (runs[-1][0] + runs[-1][1])) < 0.02:
+            runs[-1][1] += s["n"] / FPS
+        else:
+            runs.append([float(s["start"]), s["n"] / FPS])
+    return runs
+
+
+def word_cards(words: list[list], dur: float, hold: float = 0.32, stops: tuple = ()) -> list[dict]:
+    """The full-frame subtitle: one word at a time, each from the moment it is said until the next word starts (or
+    a short hold when a pause follows). A word that must not be shown (a swear word) leaves the screen empty.
+    `stops`: where the sound jumps in the finished clip; a word never stays up across one."""
+    ws = sorted(words)
+    cards = []
+    for i, w in enumerate(ws):
+        txt = fs.clean(w[2])
+        if not txt:
+            continue
+        t1 = min(float(w[1]) + hold, ws[i + 1][0] if i + 1 < len(ws) else dur, dur,
+                 *[x for x in stops if x > float(w[0]) + 1e-6])
+        if t1 - float(w[0]) > 0.02:
+            cards.append({"t": [round(float(w[0]), 3), round(t1, 3)], "words": [txt], "on": 0})
+    return cards
+
+
+def word_size(txt: str, size: int, stroke: int, pop: float = 1.0) -> int:
+    """The biggest size up to `size` at which the word, popped and outlined, stays within the caption width."""
+    while size > 48 and fs.line_w([(txt, fs.WHITE, size)]) * pop + 2 * stroke * pop + 8 > SUB_MAX_W:   # 8: the soft shadow
+        size -= 2
+    return size
 
 
 def sub_cards(words: list[list], dur: float) -> list[dict]:
@@ -154,9 +208,19 @@ def render(root: Path, clip: dict) -> Path:
     dur = total / FPS
     accent = rgb(clip.get("accent", "#00E676"))
     acc_bgr = np.array(accent[::-1], dtype=np.float32)
+    whole = full(clip)
+    PH = H if whole else PANEL_H                              # the picture's height in the frame
     for b in [clip] + tl:                                     # a stretch can have its own "crop" (the camera moved)
-        if b.get("crop") and abs(b["crop"][2] / b["crop"][3] - W / PANEL_H) > 0.02:
-            sys.exit(f"{clip['id']}: \"crop\" must be {W}:{PANEL_H} (5:6 high), e.g. [x, y, 1296, 1080]; got {b['crop'][2:]}")
+        if b.get("crop") and abs(b["crop"][2] / b["crop"][3] - W / PH) > 0.02:
+            sys.exit(f"{clip['id']}: \"crop\" must be {W}:{PH} ({'9:16' if whole else '5:6 high'}), e.g. "
+                     f"{'[x, 0, 608, 1080]' if whole else '[x, y, 1296, 1080]'}; got {b['crop'][2:]}")
+    pics = {}
+    for s in tl:                                              # B-roll: the picture of a stretch from another file
+        if s.get("pic"):
+            pp = next((p for p in (root / "source").glob(f"{s['pic']}.*") if p.suffix.lower() in (".mp4", ".mkv", ".mov", ".webm")), None)
+            if not pp:
+                sys.exit(f"{clip['id']}: source/{s['pic']} not found (B-roll)")
+            pics[s["pic"]] = pp
     import zlib
     rng = np.random.default_rng(zlib.crc32(clip["id"].encode()) if clip.get("seed") is None else int(clip["seed"]))
     tmp = Path(tempfile.mkdtemp(prefix="fx_"))
@@ -189,13 +253,39 @@ def render(root: Path, clip: dict) -> Path:
             d.text((W / 2, top + pad + step * k + size * 0.5), h, font=fs.font(size), fill=(12, 12, 14), anchor="mm")
         add(img, "hook", 0, dur, timed=False)
         panel_y = (top + bh + 18) // 2 * 2
-    panel_y = int(clip.get("panel_y", panel_y))
-    sub_y = panel_y + PANEL_H + 74
-    for i, c in enumerate(sub_cards(words_out(tl), dur)):
-        img, d = fs.canvas()
-        parts = [(w, accent if k == c["on"] else fs.WHITE, SUB_SIZE) for k, w in enumerate(c["words"])]
-        fs.line(d, sub_y, parts, 6, 14)
-        add(img, f"cap_{i}", *c["t"])
+    panel_y = 0 if whole else int(clip.get("panel_y", panel_y))
+    sub_y = int(clip.get("sub_y", 1300)) if whole else panel_y + PANEL_H + 74
+    if whole:                                                 # one bold word at a time, popping in over two frames
+        base, stroke = int(clip.get("sub_size", 112)), 10
+        stops, t_ = [], 0.0
+        for _, d_ in sound_runs(tl):
+            t_ += d_
+            stops.append(round(t_, 4))
+        for i, c in enumerate(word_cards(words_out(tl), dur, stops=tuple(stops))):
+            txt = c["words"][0]
+            size = word_size(txt, base, stroke, POP[0])
+            f0, f1 = round(c["t"][0] * FPS), round(c["t"][1] * FPS)
+            steps = [(f0 + k, f0 + k + 1, POP[k]) for k in range(len(POP)) if f0 + k < f1 - 1] + [(min(f0 + len(POP), f1 - 1), f1, 1.0)]
+            for k, (a, b, sc) in enumerate(steps):
+                img, d = fs.canvas()
+                sz = int(size * sc)
+                d.text((W / 2 + 4, sub_y + 6), txt, font=fs.font(sz), fill=(0, 0, 0, 150), anchor="mm",
+                       stroke_width=int(stroke * sc), stroke_fill=(0, 0, 0, 150))
+                d.text((W / 2, sub_y), txt, font=fs.font(sz), fill=accent, anchor="mm", stroke_width=int(stroke * sc),
+                       stroke_fill=(10, 10, 12))
+                box = add(img, f"cap_{i}", a / FPS, b / FPS)
+                if k:                                         # one card in layout.json per word: its biggest box
+                    layout.pop()
+                    first = next(x for x in layout if x["card"] == f"cap_{i}")
+                    first["t"][1] = round(b / FPS, 3)
+                    first["box"] = [min(first["box"][0], box[0]), min(first["box"][1], box[1]),
+                                    max(first["box"][2], box[2]), max(first["box"][3], box[3])]
+    else:
+        for i, c in enumerate(sub_cards(words_out(tl), dur)):
+            img, d = fs.canvas()
+            parts = [(w, accent if k == c["on"] else fs.WHITE, SUB_SIZE) for k, w in enumerate(c["words"])]
+            fs.line(d, sub_y, parts, 6, 14)
+            add(img, f"cap_{i}", *c["t"])
 
     # ---- the effect events on the finished clip's clock
     events = [(s["f0"], s.get("in", "cut")) for s in tl if s.get("in", "cut") != "cut" and s["f0"] > 0]
@@ -213,13 +303,14 @@ def render(root: Path, clip: dict) -> Path:
     # ---- the sound: the kept stretches end to end, 10 ms fades at the joins, nothing sped up
     wav = tmp / "a.wav"
     parts, lab = [], []
-    for i, s in enumerate(tl):
-        d_ = s["n"] / FPS
-        parts.append(f"[0:a]atrim=start={float(s['start']):.4f}:duration={d_:.4f},asetpts=PTS-STARTPTS,"
-                     f"afade=t=in:d=0.01,afade=t=out:st={max(0.0, d_ - 0.01):.4f}:d=0.01[a{i}]")
+    runs = sound_runs(tl)
+    for i, (a0, d_) in enumerate(runs):
+        out_d = 0.08 if i == len(runs) - 1 else 0.01           # the last word fades, it is never chopped
+        parts.append(f"[0:a]atrim=start={a0:.4f}:duration={d_:.4f},asetpts=PTS-STARTPTS,"
+                     f"afade=t=in:d=0.01,afade=t=out:st={max(0.0, d_ - out_d):.4f}:d={out_d}[a{i}]")
         lab.append(f"[a{i}]")
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-filter_complex",
-                        ";".join(parts) + f";{''.join(lab)}concat=n={len(tl)}:v=0:a=1[a]", "-map", "[a]", "-ar", "48000", str(wav)],
+                        ";".join(parts) + f";{''.join(lab)}concat=n={len(lab)}:v=0:a=1[a]", "-map", "[a]", "-ar", "48000", str(wav)],
                        capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"ffmpeg (sound) failed for {clip['id']}:\n{r.stderr[-800:]}")
@@ -230,20 +321,26 @@ def render(root: Path, clip: dict) -> Path:
                             "-i", "-", "-i", str(wav), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-crf", "15",
                             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
                             "-shortest", str(out)], stdin=subprocess.PIPE)
-    yy = np.linspace(-1, 1, PANEL_H, dtype=np.float32)[:, None]
+    yy = np.linspace(-1, 1, PH, dtype=np.float32)[:, None]
     xx = np.linspace(-1, 1, W, dtype=np.float32)[None, :]
     vignette = (1 - 0.22 * np.clip(xx ** 2 + yy ** 2 - 0.55, 0, 1))[:, :, None]
+    if whole:                                                 # darker towards the top and bottom, where the apps draw
+        rows = np.arange(H, dtype=np.float32)[:, None, None]
+        vignette = vignette * (1 - 0.30 * np.clip((230 - rows) / 230, 0, 1)) * (1 - 0.42 * np.clip((rows - 1380) / 540, 0, 1))
     lut = np.clip((np.arange(256, dtype=np.float32) - 128) * 1.09 + 130, 0, 255).astype(np.uint8)
     base_bg = np.array([16, 11, 11], dtype=np.float32)        # BGR
     f = 0
     for s in tl:
         cx, cy, cw, ch = [int(v) for v in (s.get("crop") or clip["crop"])]
-        dec = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{float(s['start']):.4f}", "-t", f"{s['n'] / FPS + 0.2:.4f}", "-i", str(src),
-                                "-vf", f"fps={FPS},crop={cw}:{ch}:{cx}:{cy}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+        speed = float(s.get("pic_speed", 1.0)) if s.get("pic") else 1.0
+        dec = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{float(s.get('pic_start', s['start']) if s.get('pic') else s['start']):.4f}",
+                                "-t", f"{(s['n'] / FPS + 0.2) * speed:.4f}", "-i", str(pics[s["pic"]] if s.get("pic") else src),
+                                "-vf", (f"setpts=PTS/{speed}," if speed != 1.0 else "") + f"fps={FPS},crop={cw}:{ch}:{cx}:{cy}",
+                                "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
                                stderr=subprocess.DEVNULL,
                                stdout=subprocess.PIPE)
         zoom0 = float(s.get("zoom", 1.0))
-        fx_, fy_ = s.get("focus") or clip.get("focus") or [0.5, 0.5]
+        fx_, fy_ = s.get("focus") or (clip.get("focus") if not s.get("pic") else None) or [0.5, 0.5]
         push = float(s.get("push", clip.get("push", 0.035)))
         last = None
         for k in range(s["n"]):
@@ -263,10 +360,12 @@ def render(root: Path, clip: dict) -> Path:
             dx, dy = shake.get(f, (0.0, 0.0))
             sc = W / rw
             M = np.float32([[sc, 0, -x0 * sc + dx], [0, sc, -y0 * sc + dy]])
-            p = cv2.warpAffine(last, M, (W, PANEL_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            p = cv2.warpAffine(last, M, (W, PH), flags=cv2.INTER_CUBIC if whole else cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            if whole:                                         # the crop is enlarged about twice: bring the edges back
+                p = cv2.addWeighted(p, 1.4, cv2.GaussianBlur(p, (0, 0), 2.0), -0.4, 0)
             p = cv2.LUT(p, lut)
-            small = cv2.GaussianBlur(cv2.resize(p, (W // 4, PANEL_H // 4), interpolation=cv2.INTER_AREA), (0, 0), 9)
-            glow = cv2.resize(small, (W, PANEL_H), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+            small = cv2.GaussianBlur(cv2.resize(p, (W // 4, PH // 4), interpolation=cv2.INTER_AREA), (0, 0), 9)
+            glow = cv2.resize(small, (W, PH), interpolation=cv2.INTER_LINEAR).astype(np.float32)
             pf = 255 - (255 - p.astype(np.float32)) * (255 - glow * 0.26) / 255      # a soft bloom (screen)
             p = np.clip(pf * vignette, 0, 255).astype(np.uint8)
             hit = 0.0
@@ -279,14 +378,17 @@ def render(root: Path, clip: dict) -> Path:
                     p = fx_whip(p, a)
                 hit = max(hit, 1 - a / IN_LEN[kind])
             # the frame: a dark blur of the picture behind everything, brighter for a moment on a hit
-            bg = cv2.resize(small, (W, H), interpolation=cv2.INTER_CUBIC).astype(np.float32)
-            frame = np.clip(base_bg + cv2.GaussianBlur(bg, (0, 0), 24) * (0.13 + 0.25 * hit), 0, 255)
-            frame[panel_y:panel_y + PANEL_H] = p
-            line_a = 0.55 + 0.45 * hit                         # accent lines: top edge, and a bottom one that fills
-            frame[panel_y - 4:panel_y] = frame[panel_y - 4:panel_y] * (1 - line_a) + acc_bgr * line_a
-            yb = panel_y + PANEL_H
-            frame[yb:yb + 6] = 34
-            frame[yb:yb + 6, :int(W * (f + 1) / total)] = acc_bgr
+            if whole:
+                frame = p.astype(np.float32)
+            else:
+                bg = cv2.resize(small, (W, H), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+                frame = np.clip(base_bg + cv2.GaussianBlur(bg, (0, 0), 24) * (0.13 + 0.25 * hit), 0, 255)
+                frame[panel_y:panel_y + PANEL_H] = p
+                line_a = 0.55 + 0.45 * hit                     # accent lines: top edge, and a bottom one that fills
+                frame[panel_y - 4:panel_y] = frame[panel_y - 4:panel_y] * (1 - line_a) + acc_bgr * line_a
+                yb = panel_y + PANEL_H
+                frame[yb:yb + 6] = 34
+                frame[yb:yb + 6, :int(W * (f + 1) / total)] = acc_bgr
             for o0, o1, ox, oy, col, al in overlays:
                 if o0 <= f < o1:
                     reg = frame[oy:oy + col.shape[0], ox:ox + col.shape[1]]
@@ -299,7 +401,10 @@ def render(root: Path, clip: dict) -> Path:
     if enc.wait():
         sys.exit(f"ffmpeg (encode) failed for {clip['id']}")
 
-    layout.append({"card": "face", "protected": "face", "box": [0, panel_y, W, panel_y + PANEL_H]})
+    if not whole:
+        layout.append({"card": "face", "protected": "face", "box": [0, panel_y, W, panel_y + PANEL_H]})
+    elif clip.get("face"):                                    # where his face is in the full frame: no text there
+        layout.append({"card": "face", "protected": "face", "box": [int(v) for v in clip["face"]]})
     lp = root / "clips" / "layout.json"
     lay = fs.load(lp, {})
     lay[clip["id"]] = layout
@@ -312,7 +417,8 @@ def render(root: Path, clip: dict) -> Path:
     used[clip["id"]] = {"host": False, "voice": False, "corner": None, "ai": False}
     (root / "clips" / "host_used.json").write_text(json.dumps(used, indent=1), encoding="utf-8")
     kinds = [k for _, k in events]
-    print(f"made {out.name}: {dur:.1f}s, effects edit, {len(tl)} stretches, {len(kinds)} effect hits "
+    print(f"made {out.name}: {dur:.1f}s, effects edit{' (full frame)' if whole else ''}, {len(tl)} stretches"
+          f"{' (%d B-roll)' % sum(1 for s in tl if s.get('pic')) if pics else ''}, {len(kinds)} effect hits "
           f"({', '.join(f'{kinds.count(k)} {k}' for k in sorted(set(kinds)))}), {mb:.1f} MB, no host")
     return out
 

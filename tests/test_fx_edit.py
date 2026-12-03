@@ -42,6 +42,37 @@ class Subtitles(unittest.TestCase):
         self.assertTrue(all(len(c["words"]) <= 3 for c in cards))
         self.assertFalse(any("FUCK" in c["words"] for c in cards))
 
+    def test_picture_cut_keeps_one_run_of_sound(self):
+        # a cut to B-roll in the middle of a sentence: the stretches touch in the source, so the sound is one run
+        tl = fx.timeline([{"start": 7.5, "end": 9.4}, {"start": 9.4, "end": 10.5, "pic": "b"}, {"start": 13.0, "end": 15.0}])
+        runs = fx.sound_runs(tl)
+        self.assertEqual(len(runs), 2)
+        self.assertAlmostEqual(runs[0][0], 7.5)
+        self.assertAlmostEqual(runs[0][1], 3.0, places=2)
+        self.assertAlmostEqual(runs[1][0], 13.0)
+
+    def test_full_frame_subtitle_is_one_word_at_a_time(self):
+        words = [[0.0, 0.3, "worst"], [0.3, 0.6, "part"], [0.6, 0.8, "fuck"], [0.8, 1.0, "rich."], [3.0, 3.3, "yo,"]]
+        cards = fx.word_cards(words, 4.0)
+        self.assertEqual([c["words"] for c in cards], [["WORST"], ["PART"], ["RICH"], ["YO"]])
+        self.assertEqual(cards[0]["t"], [0.0, 0.3])               # until the next word starts
+        self.assertEqual(cards[1]["t"][1], 0.6)                   # the swear word leaves the screen empty
+        self.assertAlmostEqual(cards[2]["t"][1], 1.32)            # a pause follows: a short hold, not until the next word
+
+    def test_word_never_stays_up_across_a_sound_cut(self):
+        cards = fx.word_cards([[1.0, 1.4, "jeweler"], [1.9, 2.2, "just"]], 3.0, stops=(1.5, 3.0))
+        self.assertEqual(cards[0]["t"], [1.0, 1.5])
+
+    def test_long_word_shrinks_to_the_caption_width(self):
+        size = fx.word_size("CONCIERGE", 112, 10, fx.POP[0])
+        self.assertLess(size, 112)
+        self.assertLessEqual(fx.fs.line_w([("CONCIERGE", fx.fs.WHITE, size)]) * fx.POP[0] + 20 * fx.POP[0] + 8, fx.SUB_MAX_W)
+        self.assertEqual(fx.word_size("YO", 112, 10, fx.POP[0]), 112)
+
+    def test_full_frame_is_opt_in(self):
+        self.assertTrue(fx.full({"layout": "fx", "frame": "full"}))
+        self.assertFalse(fx.full({"layout": "fx"}))
+
     def test_only_fx_clips(self):
         self.assertTrue(fx.wants({"layout": "fx"}))
         self.assertFalse(fx.wants({"layout": "fill"}))
