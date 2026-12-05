@@ -2,7 +2,8 @@ r"""Gameplay first, then the trailer: the edit for campaigns whose footage is a 
 plus its cinematics (no streamer). The reference is H4 "The robot arena" of the Marathon Symbiosis campaign (the
 user's call, 5 Dec 2026: "H4, the robot arena edit, is the reference for future edits"; it followed "add some
 fully action scene in the start that grabs the viewer and after that 5-6 seconds start the trailer" and "Do all
-four like this").
+four like this"). Since 5 Dec 2026 the trailer part is ONE unbroken shot (his words, in Hindi: after the transition
+the cinematic shots must have no cut in them; it looks very bad and pulls viewers out of the tension).
 
 usage: action_trailer.py <campaign> [clip ids] [--check]
        then: edit_viral.py <campaign> [clip ids] -> finish.py -> predict.py -> frame_check.py, as for any clip
@@ -13,22 +14,27 @@ What makes H4 work, and what every clip made here has to have:
              walking up to the fight. Exploring, looting, menus, weapon inspection, gun-sight views and dark rooms
              are not openings: when a recording has no such stretch, it gives no clip (Marathon B-rolls 06, 07, 08
              and 12 gave none)
-  one shot   about 5 s (4.5 to 6) of that gameplay as ONE unbroken shot at normal speed: nothing slowed, nothing
-             repeated, no cut inside it
+  one shot   about 5 s (4.5 to 9) of that gameplay as ONE unbroken shot at normal speed: nothing slowed, nothing
+             repeated, no cut inside it. It may run longer when the trailer shot is short
   headline   on screen from the first frame, in the box at the top: what the gameplay shows, in two short lines
              ("ENERGY SHOTS LIGHT UP / THE WHOLE ROBOT ARENA"). Only what the picture shows or the recording's own
              title says; a number only when the footage shows it
   one zoom   ONE transition, a zoom of under half a second ("zoomin", 0.45 s) out of the gameplay into the trailer.
              No other added cut, no transition sound
-  trailer    about 10 s (9 to 11.5) of a cinematic, bright and moving, with its own cuts left as they are. The 9:16
-             crop follows the subject and changes only on the trailer's own cuts (x as keyframes). Dark, even
-             stretches score under the pass mark (two tries scored 79 and 74): pick a brighter stretch
-  ending     the campaign's ending line on screen for the last 3 s or so, over the trailer's last shots, off faces
+  trailer    ONE unbroken shot of a cinematic, bright and moving, 4.5 s or more: no cut inside it, the trailer's
+             own cuts included. A trailer is cut fast, so most of its shots are 1 to 3 s: pick the long camera
+             moves (shots.py lists candidates, but flashes fool it both ways: look at every frame around each
+             doubtful point before trusting a shot). The 9:16 crop holds still or pans smoothly with the subject
+             (x as [from, x, until, x2] keyframes); it never jumps, because a jump inside a shot reads as a cut.
+             Dark, even stretches score under the pass mark (two tries scored 79 and 74): pick a brighter shot.
+             When the bright unbroken shots are short, the clip runs more gameplay and less trailer
+  ending     the campaign's ending line on screen for the last 3 s or so, over the end of that shot, off faces
              (Marathon: "Try Marathon for free" / "December 8-15", wording from the brief only)
   sound      the campaign's own soundtrack from the first frame to the last; the gameplay's own sound low under it
              (-11 dB), fading out at the zoom; the cinematic's own score off, so two scores never play at once.
              No trending audio
-  length     15 to 16 s in all. Never 10 s or under, never over 20
+  length     11 to 16 s in all: 14 to 16 when the unbroken shot is long enough, about 11 or 12 when it is 5 to 7 s
+             (H4 itself is 11.9 s now). Never 10 s or under, never over 20
   different  every clip opens on a different recording, uses a stretch of trailer no other clip uses, and has its
              own soundtrack. A clip that is already posted is never re-cut or reused
   nothing else  no frame unless the campaign's rules ask for one, no host, no logo, no AI. 1080x1920, full quality
@@ -42,12 +48,12 @@ The spec is plan\action_trailer.json in the campaign folder:
    "clips": {"H4_robot_arena": {
        "hook": ["ENERGY SHOTS LIGHT UP", "THE WHOLE ROBOT ARENA"],
        "game": ["broll_01_Energy_Weapon_Mayhem", 0.0333, 5.40, 0.5],      source (in source\), start, end, crop x
-       "cine": ["cine_Bishop_Short_2", 18.50, 29.25, [[0, 0.5], [22.70, 0.42], [23.20, 0.58]]],
+       "cine": ["cine_Bishop_Short_2", 23.95, 30.90, [[0, 0.34], [26.1, 0.34, 26.9, 0.42]]],
        "trans": ["zoomin", 0.45], "end_s": 3.0,
        "track": ["ost_LP1_19_We_Stole_a_Moon.wav", 2.5, "We Stole a Moon"]}}}
-Crop x is the centre of the 9:16 crop, 0 to 1 across the landscape frame: one number, or keyframes
-[[from source second, x], ...] that change only on the footage's own cuts; [from, x, until, x2] is a slow pan
-inside one shot. "posted": true on a clip keeps it out of every later run; so does "set_aside": true (a clip the
+Crop x is the centre of the 9:16 crop, 0 to 1 across the landscape frame: one number, or keyframes: the first is
+[0, x]; [from source second, x, until, x2] is an eased pan inside the shot, starting from the x the crop already
+has. A [from, x] keyframe with a new x is a jump: nothing is built with one in the trailer part. "posted": true on a clip keeps it out of every later run; so does "set_aside": true (a clip the
 user took out: it stays on disk, is never rebuilt, and no longer counts against the other clips' footage).
 "game_sound": false on a clip leaves the gameplay's own sound out, soundtrack only: for a recording with a voice
 over the gameplay (a developer interview that cuts to gameplay while the developer keeps talking).
@@ -71,9 +77,9 @@ from campaign import from_argv  # noqa: E402
 
 PW, PH = 1080, 1472                  # the fill look's picture under the headline box when there is no facecam
 SRC_W, SRC_H = 1920, 1080
-GAME_S = (4.5, 6.0)                  # the gameplay opening, seconds
-CINE_S = (9.0, 11.5)                 # the trailer part
-TOTAL_S = (15.0, 16.5)               # what to aim for
+GAME_S = (4.5, 9.0)                  # the gameplay opening, seconds
+CINE_S = (4.5, 12.0)                 # the trailer part: one unbroken shot
+TOTAL_S = (11.0, 16.5)               # what to aim for; 14 to 16 when the unbroken shot is long enough
 HARD_S = (10.0, 20.0)                # over 10 s, at most 20: outside this nothing is built
 END_S = (2.5, 4.5)                   # how long the ending line is on screen
 TRANS_MAX = 0.5
@@ -91,7 +97,7 @@ def crop_x(v: float, cw: int | None = None) -> int:
 
 def crop_expr(x, t0: float = 0.0, cw: int | None = None) -> str:
     """The crop's x for ffmpeg: a number, or an expression that steps on each keyframe (source seconds, t0 = the
-    stretch's start) and pans between x and x2 for a [from, x, until, x2] keyframe."""
+    stretch's start) and pans, eased at both ends, between x and x2 for a [from, x, until, x2] keyframe."""
     if not isinstance(x, list):
         return str(crop_x(x, cw))
     px = str(crop_x(x[0][1], cw))
@@ -100,9 +106,23 @@ def crop_expr(x, t0: float = 0.0, cw: int | None = None) -> str:
         seg = str(crop_x(v, cw))
         if len(kf) == 4:
             a, b = frm - t0, kf[2] - t0
-            seg = f"({crop_x(v, cw)}+({crop_x(kf[3], cw)}-{crop_x(v, cw)})*clip((t-{a:.4f})/{b - a:.4f},0,1))"
+            u = f"clip((t-{a:.4f})/{b - a:.4f},0,1)"
+            seg = f"({crop_x(v, cw)}+({crop_x(kf[3], cw)}-{crop_x(v, cw)})*{u}*{u}*(3-2*{u}))"
         px = f"if(lt(t,{frm - t0 - 0.004:.4f}),{px},{seg})"
     return "'" + px + "'"
+
+
+def crop_jumps(x) -> list[float]:
+    """Source seconds at which a keyframed crop jumps instead of holding or panning on: a [from, x] keyframe with a
+    new x, or a pan that starts somewhere else than where the crop is. Inside one shot a jump reads as a cut."""
+    if not isinstance(x, list):
+        return []
+    out, at = [], x[0][1]
+    for kf in x[1:]:
+        if abs(kf[1] - at) > 1e-6:
+            out.append(float(kf[0]))
+        at = kf[3] if len(kf) == 4 else kf[1]
+    return out
 
 
 def lengths(c: dict) -> tuple[float, float, float, float]:
@@ -132,7 +152,11 @@ def check(spec: dict) -> tuple[list[str], list[str]]:
         if not GAME_S[0] <= d1 <= GAME_S[1]:
             look.append(f"{cid}: {d1:.1f} s of gameplay (the recipe is {GAME_S[0]} to {GAME_S[1]})")
         if not CINE_S[0] <= d2 <= CINE_S[1]:
-            look.append(f"{cid}: {d2:.1f} s of trailer (the recipe is {CINE_S[0]:.0f} to {CINE_S[1]})")
+            look.append(f"{cid}: {d2:.1f} s of trailer (one unbroken shot of {CINE_S[0]} to {CINE_S[1]:.0f})")
+        jumps = crop_jumps(c["cine"][3])
+        if jumps:
+            stop.append(f"{cid}: the trailer crop jumps at {', '.join(f'{t:g}' for t in jumps)} s; the trailer part is "
+                        f"one unbroken shot, so its crop holds or pans and never jumps")
         if HARD_S[0] < total <= HARD_S[1] and not TOTAL_S[0] <= total <= TOTAL_S[1]:
             look.append(f"{cid}: {total:.1f} s in all (the recipe is {TOTAL_S[0]:.0f} to {TOTAL_S[1]})")
         end_s = float(c.get("end_s", 3.0))
@@ -163,12 +187,20 @@ def entry(cid: str, c: dict, spec: dict) -> dict:
     tf, ts, tn = c["track"]
     return {"id": cid, "layout": "fill", "cam": False, "host": False, "host_circle": False, "handle": False,
             "hook": " ".join(c["hook"]), "hook_lines": c["hook"], "cuts": True,
+            "unbroken": True,       # two unbroken shots and one join: predict.py judges movement, not cuts
             "end_card": spec["end_line"], "end_card_s": float(c.get("end_s", 3.0)),
             "track": {"file": tf, "start": ts, "name": tn,
                       "game_db": float(spec.get("game_db", -11.0)) if c.get("game_sound", True) else None},
             "parts": {"gameplay": c["game"][:3], "cinematic": c["cine"][:3],
                       "transition": [c["trans"][0], td, round(d1 - td, 3)]},
             "beats": [{"src": f"asm_{cid}", "start": 0.0, "end": round(total, 3)}]}
+
+
+def cine_changes(src: Path, a: float, b: float) -> list[tuple[float, str]]:
+    """What shots.py takes for a camera change inside the trailer stretch (source seconds). Not proof either way:
+    a flash trips it and a whip hides a cut from it, so each one is looked at frame by frame."""
+    import shots
+    return [(t, kind) for t, kind in shots.detect(shots.frames(src, a, b), a) if a + 0.3 < t < b - 0.1]
 
 
 def build(root: Path, cid: str, c: dict, spec: dict) -> dict:
@@ -206,6 +238,9 @@ def build(root: Path, cid: str, c: dict, spec: dict) -> dict:
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"{cid}: ffmpeg failed\n{r.stderr[-2000:]}")
+    for t, kind in cine_changes(src / f"{cs}.mp4", ca, cz):
+        print(f"look again: {cid}: a possible {kind} in the trailer shot at {t:.2f} s of {cs}; it has to be one "
+              f"unbroken shot, so look at the frames around it")
     e = entry(cid, c, spec)
     print(f"{cid}: {total:.2f} s (gameplay {d1:.2f} s, trailer {d2:.2f} s), one {tr} at {d1 - td:.2f}-{d1:.2f} s, "
           f"ending line for the last {e['end_card_s']} s")

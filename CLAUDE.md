@@ -224,14 +224,23 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
     and dark rooms are not openings; a recording without such a stretch gives no clip (say so instead of padding);
   - the headline in its box from the first frame: what the gameplay shows, two short lines, a number only when
     the footage shows it;
-  - about 5 s (4.5 to 6) of that gameplay as one unbroken shot at normal speed, nothing slowed or repeated;
-  - ONE zoom of under half a second into about 10 s (9 to 11.5) of a cinematic, bright and moving, its own cuts
-    left as they are, the crop following the subject only on those cuts. Dark, even trailer stretches scored 79
-    and 74: pick a brighter one. No other added cut, no transition sound;
+  - about 5 s (4.5 to 9) of that gameplay as one unbroken shot at normal speed, nothing slowed or repeated; it
+    may run longer when the trailer shot is short;
+  - ONE zoom of under half a second into **ONE unbroken shot of a cinematic** (his rule, 5 Dec 2026, relayed from
+    his Marathon chat, translated from Hindi: "after the transition, don't keep any cut in the cinematic shots; it
+    looks very bad and it will take viewers out of that tension"). No cut inside it, the trailer's own fast cuts
+    included; bright and moving, 4.5 s or more. The 9:16 crop holds still or pans smoothly with the subject and
+    never jumps: a jump inside a shot reads as a cut (`action_trailer.py` refuses one in the trailer part; the old
+    clips' crop jumps were part of what he saw). A trailer's shots are mostly 1 to 3 s, so pick its long camera
+    moves; `shots.py` is fooled both ways by flashes and whips, so look at every frame around each doubtful point
+    before trusting a shot (the Bishop shots that hold: Short 1 13.45-25.9, Short 2 5.1-10.85, 15.9-22.15,
+    23.95-30.95, 39.4-46.2, 46.6-53.0). Dark, even trailer stretches scored 79 and 74: pick a brighter one. No
+    other added cut, no transition sound;
   - the campaign's ending line on screen for about the last 3 s, off faces, worded from the brief only;
   - the campaign's own soundtrack from first frame to last, the gameplay's sound low under it (-11 dB) and out by
     the zoom, the cinematic's own score off;
-  - 15 to 16 s in all: never 10 s or under, never over 20;
+  - 11 to 16 s in all: 14 to 16 when the unbroken shot is long enough, about 11 or 12 when it is 5 to 7 s (more
+    gameplay and less trailer rather than a second shot); never 10 s or under, never over 20;
   - its own gameplay recording, its own stretch of trailer and its own soundtrack: no footage shared between
     clips, and a clip that is already posted is never re-cut or reused (`"posted": true` in the spec).
   Gameplay cut out of a developer interview (Marathon's "Dev Insight" videos: a developer on camera, gameplay cut
@@ -239,10 +248,14 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   face or voice, with `"game_sound": false` (soundtrack only). `"set_aside": true` keeps a clip the user took out
   on disk and out of every run (H1, after "don't use they break the shield ... scene"); `"track_db"` turns down a
   soundtrack section mastered so loud that the first note peaked over full scale (`finish.py` now fails that).
+  `predict.py` scores these clips on whether the picture keeps moving, not on cuts (`"unbroken": true` in the
+  edit.json entry, which `action_trailer.py` writes): his rule leaves no cut to count, and on the old count H4
+  itself scored 75 and H7 77. A shot that stands still still loses points; the soundtrack is not counted as
+  movement. He was told on the review page (Version 15) and can ask for the old count back.
   No host, no logo, no AI; a frame only when that campaign's rules ask for one. `"cuts": true` is set because the
   campaign asks for the one join; every other page rule stands. Before showing a clip: its first 3 s frame by
-  frame, every frame of the zoom, the ending line on its brightest frames, and the usual checks. The Marathon
-  clips' spec (H1 to H5) is in that campaign's `plan\action_trailer.json`.
+  frame, every frame of the zoom, the trailer shot from its first frame to its last for anything that reads as a
+  cut, the ending line on its brightest frames, and the usual checks. The Marathon clips' spec (H1 to H8) is in that campaign's `plan\action_trailer.json`.
 - No whoosh or other transition sound on cuts, in any clip, reel or short.
 - Lip sync must be exact. YouTube windows are cut with `reels\hls_window.py` (fetch_windows.py does it), never
   yt-dlp `--download-sections`: with YouTube's separate video/audio streams that left the picture up to 6 s behind

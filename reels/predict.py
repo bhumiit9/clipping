@@ -128,6 +128,13 @@ def score_clip(path: Path, clip: dict, rules: dict, playbook: dict) -> dict:
         voiced = db[:n] > (np.median(db[:n]) - 6 if len(db) else -35)
         change = is_cut | (mv > 0.06) | voiced
     continuous = bool(clip.get("continuous"))
+    unbroken = bool(clip.get("unbroken")) and not continuous
+    if unbroken:
+        # gameplay, then one shot of a trailer, each unbroken with the one join between them (the user's rule, 5 Dec
+        # 2026: no cut in the cinematic part; action_trailer.py marks its clips). There is nothing to cut to, so
+        # pacing judges whether the picture is alive, as for a continuous take. The soundtrack never stops, so
+        # sound is not counted as life here: a shot that stands still still counts against the clip
+        change = is_cut | (mv > 0.06)
     for a, _ in ([] if continuous else bt[1:]):   # the edit's own cuts are certain (a jump cut on one speaker
         i = int(round(a * FPS))                   # barely changes the picture, so pixels alone would miss it);
         if 0 < i < n:                             # a continuous clip has no cuts: only the footage's own changes
@@ -164,9 +171,12 @@ def score_clip(path: Path, clip: dict, rules: dict, playbook: dict) -> dict:
     parts["pacing"] = round(100 * clamp(1 - over / max(2.0, 0.30 * dur)) * clamp(1.15 - max(0.0, worst - limit) / (3 * limit)))
     for a, b in gaps:
         i = which_beat(bt, a / FPS + 0.2)
-        weak.append({"from": sec(a), "to": sec(b), "why": f"{(b - a) / FPS:.1f} s with no cut and no clear movement"})
+        weak.append({"from": sec(a), "to": sec(b), "why": (f"{(b - a) / FPS:.1f} s where the picture stands still" if unbroken
+                                                            else f"{(b - a) / FPS:.1f} s with no cut and no clear movement")})
         fixes.append({"beat": i, "do": (f"continuous clip, so no cuts: pick a livelier stretch of the footage, or a shorter "
                                         f"one (limit {limit:g} s without a change)") if continuous else
+                      (f"each part is one unbroken shot, so no cuts: pick a shot where the picture keeps moving "
+                       f"(limit {limit:g} s without a change)") if unbroken else
                       (f"split or shorten this beat (limit {limit:g} s without a change): cut to another shot, or trim it")})
 
     # ---- hold: dead air and a sagging middle
