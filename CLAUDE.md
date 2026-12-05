@@ -60,6 +60,7 @@ make_photo_frame.py (builds the desk frames in frames\ from the real desk photos
 full-screen framing on whoever is speaking, GPU transcription) · make_setup_frame.py (old
 drawn frame, not used) · render.py (old TV-frame style) · sound_events.py (hears laughter, screams, cheers, gasps; optional, needs mediapipe + models\yamnet.tflite) · judge.py (the nine-part content score the agent gives each shortlisted moment: hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch; under the channel's `min_judge`, default 60, is dropped) · post_api.py (the Instagram and YouTube APIs: status and read-only checks; posting through it is off since 2 Dec 2026, see "Posting route") · frame_check.py (contact sheet at 10-90 % of each clip, face found in the facecam panel, no text on the face or game, no camera change inside the clip: look at it before calling a clip done) · subtitles.py (speech subtitles, the default for every talking clip: re-transcribes the clip's own stretch with the voice filtered, lists the lines to mark game dialogue, song lyrics or unclear lines in plan\subtitles.json, then writes the creator's words into edit.json; low-confidence words left out) · shots.py (camera cuts and dissolves in footage and the longest single shots, with a 1-per-second grid to check them: every clip sits inside one shot) · finish.py (last step per clip: sound normalised to -14 LUFS with the picture untouched, file checked against each platform, text checked against the zones the apps cover; a FAIL blocks the clip) · predict.py (pre-publish score out of 100 with weak seconds and fixes, incl. the story arc: open high, spike in 10 s, keep peaking; the pass-mark gate) · make_covers.py · check_plan.py (rules check incl. the ~125-character feed cut on Instagram captions, writes schedule.csv/.ics) · retention.py (retention curve of one clip from YouTube Studio or a reel's Instagram insights: opening loss, drops named by beat, bleed) · hook_shapes.md (standing list of hook shapes that fit clips) ·
 screen_frame.py (a clip on a green-screen room frame, @loudclipps' frame D: `"layout": "screen"`) ·
+action_trailer.py (gameplay first, then the trailer, for campaigns with a publisher's gameplay recordings and cinematics: about 5 s of one unbroken action shot, one zoom, about 10 s of a cinematic, the ending line, the campaign's soundtrack; spec in the campaign's plan\action_trailer.json; `--check` tests a spec against the recipe) ·
 fx_edit.py (the effects edit, TJR Reels only: jump cuts, glitch, flash, whip, snap-zoom and shake hits, glow; `"layout": "fx"`, and `"frame": "full"` for the full-screen story cut with B-roll under his voice and one-word subtitles) ·
 voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for VoiceStudio) · templates\plan_pdf_template.py
 
@@ -213,6 +214,30 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   streamer's face or voice. On campaign posts it is captions-only; a host voice only on organic posts with
   `"host_voice": true` and no `ai_voice_banned`, and then with the AI label. Its setup lines state only what
   happens in the clip.
+- **Gameplay + trailer clips follow H4, the robot arena edit** (the user's call, 5 Dec 2026, relayed from his
+  Marathon chat: "H4, the robot arena edit, is the reference for future edits"; it followed "add some fully action
+  scene in the start that grabs the viewer and after that 5-6 seconds start the trailer" and "Do all four like
+  this"). For a campaign whose footage is the publisher's gameplay recordings plus its trailers (no streamer),
+  every clip is built with `reels\action_trailer.py` (the full recipe is at the top of that file) and has:
+  - a clear, well-lit firefight with the hits visible from the first frame, in the middle of the 9:16 picture: no
+    dead first second, no walking up to the fight. Exploring, looting, menus, weapon inspection, gun-sight views
+    and dark rooms are not openings; a recording without such a stretch gives no clip (say so instead of padding);
+  - the headline in its box from the first frame: what the gameplay shows, two short lines, a number only when
+    the footage shows it;
+  - about 5 s (4.5 to 6) of that gameplay as one unbroken shot at normal speed, nothing slowed or repeated;
+  - ONE zoom of under half a second into about 10 s (9 to 11.5) of a cinematic, bright and moving, its own cuts
+    left as they are, the crop following the subject only on those cuts. Dark, even trailer stretches scored 79
+    and 74: pick a brighter one. No other added cut, no transition sound;
+  - the campaign's ending line on screen for about the last 3 s, off faces, worded from the brief only;
+  - the campaign's own soundtrack from first frame to last, the gameplay's sound low under it (-11 dB) and out by
+    the zoom, the cinematic's own score off;
+  - 15 to 16 s in all: never 10 s or under, never over 20;
+  - its own gameplay recording, its own stretch of trailer and its own soundtrack: no footage shared between
+    clips, and a clip that is already posted is never re-cut or reused (`"posted": true` in the spec).
+  No host, no logo, no AI; a frame only when that campaign's rules ask for one. `"cuts": true` is set because the
+  campaign asks for the one join; every other page rule stands. Before showing a clip: its first 3 s frame by
+  frame, every frame of the zoom, the ending line on its brightest frames, and the usual checks. The Marathon
+  clips' spec (H1 to H5) is in that campaign's `plan\action_trailer.json`.
 - No whoosh or other transition sound on cuts, in any clip, reel or short.
 - Lip sync must be exact. YouTube windows are cut with `reels\hls_window.py` (fetch_windows.py does it), never
   yt-dlp `--download-sections`: with YouTube's separate video/audio streams that left the picture up to 6 s behind
