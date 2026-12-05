@@ -234,6 +234,11 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   - 15 to 16 s in all: never 10 s or under, never over 20;
   - its own gameplay recording, its own stretch of trailer and its own soundtrack: no footage shared between
     clips, and a clip that is already posted is never re-cut or reused (`"posted": true` in the spec).
+  Gameplay cut out of a developer interview (Marathon's "Dev Insight" videos: a developer on camera, gameplay cut
+  in for a few seconds with the voice running over it) is used only as a gameplay-only stretch, never a developer's
+  face or voice, with `"game_sound": false` (soundtrack only). `"set_aside": true` keeps a clip the user took out
+  on disk and out of every run (H1, after "don't use they break the shield ... scene"); `"track_db"` turns down a
+  soundtrack section mastered so loud that the first note peaked over full scale (`finish.py` now fails that).
   No host, no logo, no AI; a frame only when that campaign's rules ask for one. `"cuts": true` is set because the
   campaign asks for the one join; every other page rule stands. Before showing a clip: its first 3 s frame by
   frame, every frame of the zoom, the ending line on its brightest frames, and the usual checks. The Marathon

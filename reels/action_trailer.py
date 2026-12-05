@@ -47,7 +47,13 @@ The spec is plan\action_trailer.json in the campaign folder:
        "track": ["ost_LP1_19_We_Stole_a_Moon.wav", 2.5, "We Stole a Moon"]}}}
 Crop x is the centre of the 9:16 crop, 0 to 1 across the landscape frame: one number, or keyframes
 [[from source second, x], ...] that change only on the footage's own cuts; [from, x, until, x2] is a slow pan
-inside one shot. "posted": true on a clip keeps it out of every later run.
+inside one shot. "posted": true on a clip keeps it out of every later run; so does "set_aside": true (a clip the
+user took out: it stays on disk, is never rebuilt, and no longer counts against the other clips' footage).
+"game_sound": false on a clip leaves the gameplay's own sound out, soundtrack only: for a recording with a voice
+over the gameplay (a developer interview that cuts to gameplay while the developer keeps talking).
+"track_db": -6.5 on a clip turns its soundtrack down by that much before the mix: for a section mastered so loud
+(about -7 LUFS) that the finished clip would be turned down anyway; with no room left, the first loud note came out
+as a peak over full scale after encoding. Aim the joined file at about -14 LUFS.
 
 Writes source\asm_<id>.mp4 (the joined picture, near-lossless) and the clip's entry in edit.json: fill look with
 "cam": false (the picture runs from the headline box down), "cuts": true (one join, asked for by the campaign),
@@ -111,7 +117,7 @@ def check(spec: dict) -> tuple[list[str], list[str]]:
         stop.append("no \"end_line\": the campaign's ending line, from its brief")
     seen_game, seen_track, cine_used = {}, {}, []
     for cid, c in spec.get("clips", {}).items():
-        if c.get("posted"):
+        if c.get("posted") or c.get("set_aside"):
             continue
         for k in ("hook", "game", "cine", "trans", "track"):
             if not c.get(k):
@@ -158,7 +164,8 @@ def entry(cid: str, c: dict, spec: dict) -> dict:
     return {"id": cid, "layout": "fill", "cam": False, "host": False, "host_circle": False, "handle": False,
             "hook": " ".join(c["hook"]), "hook_lines": c["hook"], "cuts": True,
             "end_card": spec["end_line"], "end_card_s": float(c.get("end_s", 3.0)),
-            "track": {"file": tf, "start": ts, "name": tn, "game_db": float(spec.get("game_db", -11.0))},
+            "track": {"file": tf, "start": ts, "name": tn,
+                      "game_db": float(spec.get("game_db", -11.0)) if c.get("game_sound", True) else None},
             "parts": {"gameplay": c["game"][:3], "cinematic": c["cine"][:3],
                       "transition": [c["trans"][0], td, round(d1 - td, 3)]},
             "beats": [{"src": f"asm_{cid}", "start": 0.0, "end": round(total, 3)}]}
@@ -179,13 +186,17 @@ def build(root: Path, cid: str, c: dict, spec: dict) -> dict:
                 f"trim=duration={d:.3f},setpts=PTS-STARTPTS,settb=AVTB[{out}]")
     fc = [prep(0, gx, d1, "g", ga), prep(1, cx, d2, "c", ca),
           f"[g][c]xfade=transition={tr}:duration={td}:offset={d1 - td:.3f},format=yuv420p[v]",
-          # the gameplay's own sound, low, held by a limiter so a gunshot cannot clip the mix, out by the zoom
-          f"[0:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain:.4f},"
-          f"atrim=duration={d1:.3f},asetpts=PTS-STARTPTS,alimiter=limit=0.45:attack=2:release=40:level=0,"
-          f"afade=t=in:d=0.35,afade=t=out:st={d1 - td:.3f}:d={td}[ga]",
-          f"[2:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration={total:.3f},asetpts=PTS-STARTPTS,"
-          f"afade=t=in:d=0.02,afade=t=out:st={total - 0.35:.3f}:d=0.35[m]",
-          "[m][ga]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.84:attack=2:release=60:level=0[a]"]
+          f"[2:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(c.get('track_db', 0.0)):.2f}dB,"
+          f"atrim=duration={total:.3f},asetpts=PTS-STARTPTS,"
+          f"afade=t=in:d=0.02,afade=t=out:st={total - 0.35:.3f}:d=0.35[m]"]
+    if c.get("game_sound", True):
+        # the gameplay's own sound, low, held by a limiter so a gunshot cannot clip the mix, out by the zoom
+        fc += [f"[0:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain:.4f},"
+               f"atrim=duration={d1:.3f},asetpts=PTS-STARTPTS,alimiter=limit=0.45:attack=2:release=40:level=0,"
+               f"afade=t=in:d=0.35,afade=t=out:st={d1 - td:.3f}:d={td}[ga]",
+               "[m][ga]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.84:attack=2:release=60:level=0[a]"]
+    else:                                # a voice talks over this gameplay: the soundtrack alone
+        fc += ["[m]alimiter=limit=0.84:attack=2:release=60:level=0[a]"]
     out = src / f"asm_{cid}.mp4"
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{ga:.3f}", "-t", f"{d1:.3f}", "-i", str(src / f"{gs}.mp4"),
            "-ss", f"{ca:.3f}", "-t", f"{d2:.3f}", "-i", str(src / f"{cs}.mp4"),
@@ -224,8 +235,8 @@ def main() -> None:
     for cid, c in spec["clips"].items():
         if want and cid not in want:
             continue
-        if c.get("posted"):
-            print(f"{cid}: posted, left as it is")
+        if c.get("posted") or c.get("set_aside"):
+            print(f"{cid}: {'posted' if c.get('posted') else 'set aside'}, left as it is")
             continue
         e = build(root, cid, c, spec)
         at = next((i for i, old in enumerate(clips) if old.get("id") == cid), None)

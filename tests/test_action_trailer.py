@@ -85,6 +85,10 @@ class Recipe(unittest.TestCase):
         b = dict(copy.deepcopy(H4), posted=True)
         self.assertEqual(at.check(spec(A=H4, B=b)), ([], []))
 
+    def test_a_clip_set_aside_is_out_of_the_check_too(self):
+        b = dict(copy.deepcopy(H4), set_aside=True)
+        self.assertEqual(at.check(spec(A=H4, B=b)), ([], []))
+
 
 class Entry(unittest.TestCase):
     def test_edit_entry_is_the_fill_look_without_camera_host_or_logo(self):
@@ -96,6 +100,11 @@ class Entry(unittest.TestCase):
         self.assertEqual(e["end_card_s"], 3.0)
         self.assertEqual(e["beats"], [{"src": "asm_H4_robot_arena", "start": 0.0, "end": 15.667}])
         self.assertEqual(e["parts"]["transition"], ["zoomin", 0.45, 4.917])
+        self.assertEqual(e["track"]["game_db"], -11.0)
+
+    def test_gameplay_sound_off_is_written_down(self):
+        c = dict(copy.deepcopy(H4), game_sound=False)
+        self.assertIsNone(at.entry("X", c, spec())["track"]["game_db"])
 
 
 if __name__ == "__main__":

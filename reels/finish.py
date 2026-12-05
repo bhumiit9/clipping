@@ -67,8 +67,18 @@ def measure(p: Path, extra: list[str] | None = None) -> dict | None:
         return None
 
 
+def gain_fits(m: dict) -> float | None:
+    """The plain gain (dB) that brings the clip to the target, when the peak then stays under the ceiling. loudnorm
+    drops out of its linear mode on its own when the clip's loudness range is over LRA (gameplay into music) and
+    then reshapes the sound: a loud music bed came out peaking at +1.5 dBTP that way. A plain gain cannot."""
+    g = LUFS - m["input_i"]
+    return g if m["input_tp"] + g <= TP else None
+
+
 def normalise(p: Path, m: dict) -> None:
-    af = (f"loudnorm=I={LUFS}:TP={TP}:LRA={LRA}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+    g = gain_fits(m)
+    af = (f"volume={g:.2f}dB" if g is not None else
+          f"loudnorm=I={LUFS}:TP={TP}:LRA={LRA}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     tmp = p.with_name(p.stem + ".loud.mp4")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(p), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-af", af,
@@ -208,6 +218,9 @@ def main() -> int:
                 m2 = measure(clip) or m
                 res["normalised"] = f"{clip.stat().st_size}"
                 res["loudness"] = f"normalised: {m['input_i']:.1f} -> {m2['input_i']:.1f} LUFS, peak {m2['input_tp']:.1f} dBTP"
+                if m2["input_tp"] > TP + 0.5:
+                    res["fail"].append(f"sound peaks at {m2['input_tp']:.1f} dBTP after normalising (over {TP:.0f}): "
+                                       "it would clip; lower the loudest part in the edit and render again")
                 if abs(m2["input_i"] - LUFS) > LUFS_TOL + 1:
                     res["warn"].append(f"still {m2['input_i']:.1f} LUFS after normalising (very short or very dynamic sound)")
             elif off:
