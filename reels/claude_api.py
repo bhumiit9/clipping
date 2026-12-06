@@ -1,9 +1,12 @@
 r"""The clipper's one door to the Anthropic API: every judgement step (brain.py, find_moments.py --claude) asks
 through here, so the key, the model, the house rules and the cost log are handled in one place.
 
-The key: ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN) from the environment. On the laptop a line in the project's
-.env works too: it is read here and never printed or written anywhere. In a cloud session the key is set in the
-cloud environment's settings (environment variables); it reaches sessions started after it was saved.
+The key: CLIPPER_ANTHROPIC_API_KEY from the environment, else ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN). The
+clipper-only name is the safer one: Claude Code itself can pick up a variable named ANTHROPIC_API_KEY and bill its
+own chat to that key instead of the subscription; it never reads CLIPPER_ANTHROPIC_API_KEY. On the laptop a line
+in the project's .env works too: it is read here and never printed or written anywhere. In a cloud session the
+key is set in the cloud environment's settings (environment variables); it reaches sessions started after it was
+saved.
 Nobody pastes a key into a chat.
 
 Model: CLIPPER_MODEL (default claude-opus-5-5). Effort per step (low / medium / high / xhigh / max), set by the
@@ -44,14 +47,15 @@ def _read_env() -> None:
     if not p.exists():
         return
     for line in p.read_text(encoding="utf-8-sig").splitlines():
-        m = re.match(r"\s*(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLIPPER_MODEL|CLIPPER_EFFORT)\s*=\s*(.*)\s*$", line)
+        m = re.match(r"\s*(CLIPPER_ANTHROPIC_API_KEY|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLIPPER_MODEL|CLIPPER_EFFORT)\s*=\s*(.*)\s*$", line)
         if m and m.group(1) not in os.environ:
             os.environ[m.group(1)] = m.group(2).strip().strip('"').strip("'")
 
 
 def has_key() -> bool:
     _read_env()
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    return bool(os.environ.get("CLIPPER_ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+                or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
 def dry() -> bool:
@@ -65,10 +69,11 @@ def model() -> str:
 
 def client():
     if not has_key():
-        raise NoKey("No Anthropic API key here. Set ANTHROPIC_API_KEY in the environment (cloud: the environment's "
+        raise NoKey("No Anthropic API key here. Set CLIPPER_ANTHROPIC_API_KEY in the environment (cloud: the environment's "
                     "settings, then start a new session; laptop: a line in the project's .env). Never paste it in a chat.")
     import anthropic
-    return anthropic.Anthropic()
+    own = os.environ.get("CLIPPER_ANTHROPIC_API_KEY")
+    return anthropic.Anthropic(api_key=own) if own else anthropic.Anthropic()
 
 
 def image(path: Path, max_side: int = 1568) -> dict:

@@ -20,8 +20,9 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   finished clip, the first-3-seconds test) and `plan` (edit.json drafts for moments he approved). Claude Code's job
   is to run these steps and pass their results on, not to make those calls itself; it still reads what they return
   before anything reaches the user, and every rule here stays (his approval before cutting, the pass mark,
-  posting by hand). Key: `ANTHROPIC_API_KEY` from the environment (cloud: the environment's settings, for sessions
-  started after it was saved; laptop: a line in .env, which the script reads and never prints). Model
+  posting by hand). Key: `CLIPPER_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`, which Claude Code itself may also pick up and
+  bill its own chat to) from the environment (cloud: the environment's settings, for sessions started after it was
+  saved; laptop: a line in .env, which the script reads and never prints). Model
   `CLIPPER_MODEL`, default claude-opus-5-5. Every call is logged with its tokens and cost in
   `analysis\api_log.jsonl`; `CLIPPER_API_DRY=1` writes the requests without sending. Without a key a step stops
   and says so; the agent then tells the user and does that step itself only if he asks.
