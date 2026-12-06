@@ -742,8 +742,6 @@ CLAUDE_SCHEMA = {
 
 
 def claude_review(root: Path, moments: list[dict], strips: Path) -> None:
-    import os
-    import anthropic
     rules = ""
     for p in [root / "rules.md", *sorted((root / "brief").glob("*.md"))]:
         if p.exists():
@@ -764,19 +762,16 @@ def claude_review(root: Path, moments: list[dict], strips: Path) -> None:
                                                  f"signals {json.dumps({k: round(v, 2) for k, v in m['parts'].items()})}"})
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                      "data": base64.b64encode(img.read_bytes()).decode()}})
-    client = anthropic.Anthropic()
-    with client.messages.stream(
-        model=os.environ.get("CLIPPER_MODEL", "claude-opus-5-5"),
-        max_tokens=8000,
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": CLAUDE_SCHEMA}},
-        messages=[{"role": "user", "content": content}],
-    ) as stream:
-        resp = stream.get_final_message()
-    if resp.stop_reason == "refusal":
+    import claude_api
+    try:
+        ans = claude_api.ask_json("find_moments_review", "Review candidate moments for short vertical clips.", content,
+                                  CLAUDE_SCHEMA, root=root, effort="medium", max_tokens=8000)
+    except claude_api.Declined:
         print("   Claude declined the review; keeping signal scores only")
         return
-    text = next(b.text for b in resp.content if b.type == "text")
-    for r in json.loads(text)["moments"]:
+    if ans is None:
+        return
+    for r in ans["moments"]:
         if 1 <= r["rank"] <= len(moments):
             m = moments[r["rank"] - 1]
             m["claude"] = r
