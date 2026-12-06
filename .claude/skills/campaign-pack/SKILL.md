@@ -66,6 +66,10 @@ If the playbook lists "Hits to remake" from this campaign, include those remakes
   their yes use `gdown --folder <url> -O campaigns\<slug>\source` (pip install gdown into .venv if missing).
   MediaSilo, Dropbox or anything behind a sign-in: ask the user to download it into `source\` and wait.
 - Non-mp4 → `ffmpeg -i in.mov -c copy out.mp4`.
+- **Look through ALL of it before saying a library has nothing** (the user, on Marathon: "out of so much videos in
+  the drive you cant find engaging gameplay"). List every folder and sub-folder, and make a timestamped sheet of
+  every video, the ones whose names don't promise much included: Marathon's fights for two clips were inside its
+  developer-interview videos, not in the gameplay folder. Confirm first that the folder is this campaign's own.
 
 ## 3. What's working
 Run the **niche-research** skill for this channel with the campaign's subject added as a topic (it uses the
@@ -160,11 +164,12 @@ Clips are **edited**, not trimmed: `reels\edit_viral.py` (format in its docstrin
    - `layout`: `full` (9:16 crop, for POV, characters, close action; set `focus` on the subject) or `wide`
      (square on a blurred fill, for landscapes and comparisons). `bright` for dark shots.
    - `brand`: the product name the brief wants shown.
-   - **Gameplay recordings plus trailers, no streamer** (a publisher's content library, like Marathon): build every
-     clip with `reels\action_trailer.py <campaign>` from `plan\action_trailer.json`, on the H4 "robot arena"
-     recipe: a clear firefight with hits from the first frame, the headline on screen, about 5 s of one unbroken
-     shot, one zoom into about 10 s of a cinematic, the campaign's ending line, its soundtrack, 15 to 16 s. Run
-     `--check` first. See CLAUDE.md → "Gameplay + trailer clips follow H4".
+   - **Gameplay recordings plus trailers, no streamer** (a publisher's content library, like Marathon): follow
+     the **trailer-clips** skill. Every clip is built with `reels\action_trailer.py <campaign>` from
+     `plan\action_trailer.json`, on the H4 "robot arena" recipe: a clear fight with hits from the first frame, the
+     headline in its box, about 5 s of one unbroken gameplay shot, one zoom into ONE unbroken shot of a cinematic
+     (no cut after the transition), the campaign's ending line, its soundtrack, about 12 to 16 s and never 10 s
+     or under. Run `--check` first. See CLAUDE.md → "Gameplay + trailer clips follow H4".
    - **No frame for screen recordings:** when the footage is a website, app or product screen recording (not
      gameplay, trailers or cinematics), set `"layout": "wide"` on every clip so it renders without the desk frame.
    - **Channel frame:** if the channel in `channels.json` has a `frame`, `edit_viral.py` puts every clip on it

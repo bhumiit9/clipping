@@ -17,6 +17,10 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   share value, a ranked top 10 with timestamps checked against the footage, and **nothing is cut until he approves
   the list**. `find_moments.py`, `hype_moments.py`, `judge.py` and `sound_events.py` are still there as tools for
   its steps (transcript, loud moments, sounds), not as the picker; whether they go is his call.
+- **trailer-clips** skill ("clips like Marathon / like H4"): how the Marathon clips were made and what was learned,
+  as rules for every campaign whose footage is a publisher's gameplay recordings plus trailers (the user,
+  6 Dec 2026: "update the clipping skill on how we made marathon clip and what we learned from it"). campaign-pack
+  hands over to it for such campaigns; `reels\action_trailer.py` is its tool.
 - **channel-review** skill ("review <channel>"): the learning loop (plus `reels\scout.py`: weekly watchlist scout →
   `hook_bank.md` and `content_map.md`; hits get 3 remakes, flops get one lesson via `learn.py lesson`). Pulls post results in Chrome, joins them with
   each clip's recipe (`reels\learn.py`) and writes `learn\<channel>\playbook.md`: do more, stop, test next. One
@@ -252,6 +256,18 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   edit.json entry, which `action_trailer.py` writes): his rule leaves no cut to count, and on the old count H4
   itself scored 75 and H7 77. A shot that stands still still loses points; the soundtrack is not counted as
   movement. He was told on the review page (Version 15) and can ask for the old count back.
+  **What Marathon taught, for every campaign** (the user, 6 Dec 2026; the full list is the trailer-clips skill):
+  - Campaign rules first: footage only from the campaign's own library (confirm the folder is this campaign's),
+    its required ending line and hashtags, gameplay in the first 3 s when the brief asks.
+  - Search ALL the footage folders, every video, before saying there is no good gameplay (relayed: "out of so
+    much videos in the drive you cant find engaging gameplay"; the fights for H6 and H7 were in the Dev Insight
+    videos, not the B-roll folder).
+  - The first-3-seconds test on every clip before he sees it: would I keep watching while scrolling? When the
+    subject is not clear at a glance (a blurry creature behind sparks), open on the clearest action instead.
+  - Check what is already posted before offering clips: no fight and no trailer shot from a posted clip is used
+    again; a scene he rejects is set aside and not offered again.
+  - Say the limits up front: Reels must be over 10 seconds, and a landscape source filled to 9:16 is enlarged
+    and looks softer than the original.
   No host, no logo, no AI; a frame only when that campaign's rules ask for one. `"cuts": true` is set because the
   campaign asks for the one join; every other page rule stands. Before showing a clip: its first 3 s frame by
   frame, every frame of the zoom, the trailer shot from its first frame to its last for anything that reads as a
