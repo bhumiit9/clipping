@@ -272,6 +272,21 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   campaign asks for the one join; every other page rule stands. Before showing a clip: its first 3 s frame by
   frame, every frame of the zoom, the trailer shot from its first frame to its last for anything that reads as a
   cut, the ending line on its brightest frames, and the usual checks. The Marathon clips' spec (H1 to H8) is in that campaign's `plan\action_trailer.json`.
+- **Clips from finished creator videos: short, hook first, then the scene** (the user's words, 6 Dec 2026, on the
+  first Marvel Contest of Champions batch, which ran 26 to 51 s as unbroken stretches: "who watches 50 seconds
+  clips? ... remake the clips and in the first 3 seconds use the hook like whoa or if the streamer got in an
+  accident in the game and if he killed someone and after that 3 seconds transit the clip to the whole" scene).
+  For a campaign whose footage is finished creator edits or stream reactions (MCOC's approved folder): the
+  scene's biggest moment first, 2 to 3 s (a shout, a K.O., a reveal card; never a still picture with silence),
+  with the text hook on screen from frame 1; ONE smooth push-in dissolve of 0.4 s (not ffmpeg's `xfade=zoomin`,
+  which dips to one flat colour and reads as a flash to black on dark pictures); then the scene that moment came
+  from as ONE unbroken stretch, ending on its payoff. 15 to 20 s in all, never a 30 to 50 s stretch. The
+  original sound is never overlapped or chopped: the hook's sound ends in a pause, the scene's sound starts with
+  its picture. A source's own caption box stays covered through the zoom. Scored with `"cuts": true` and
+  `"unbroken": true`. This replaces the no-cold-open default **for such campaigns**; streamer clips on the fill
+  look keep one unbroken take until he says otherwise. The MCOC remake (`campaigns\mcoc_bloxclips\analysis\
+  build_mcoc2.py`, M1 to M7) is waiting for his verdict; if a campaign's Shorts minimum is 30 s, these go to
+  Reels and TikTok only.
 - No whoosh or other transition sound on cuts, in any clip, reel or short.
 - Lip sync must be exact. YouTube windows are cut with `reels\hls_window.py` (fetch_windows.py does it), never
   yt-dlp `--download-sections`: with YouTube's separate video/audio streams that left the picture up to 6 s behind
