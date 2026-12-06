@@ -284,8 +284,8 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   original sound is never overlapped or chopped: the hook's sound ends in a pause, the scene's sound starts with
   its picture. A source's own caption box stays covered through the zoom. Scored with `"cuts": true` and
   `"unbroken": true`. This replaces the no-cold-open default **for such campaigns**; streamer clips on the fill
-  look keep one unbroken take until he says otherwise. The MCOC remake (`campaigns\mcoc_bloxclips\analysis\
-  build_mcoc2.py`, M1 to M7) is waiting for his verdict; if a campaign's Shorts minimum is 30 s, these go to
+  look keep one unbroken take until he says otherwise. The MCOC remake (M1 to M7,
+  `campaigns\mcoc_bloxclips\analysis\build_mcoc2.py`) is waiting for his verdict; if a campaign's Shorts minimum is 30 s, these go to
   Reels and TikTok only.
 - No whoosh or other transition sound on cuts, in any clip, reel or short.
 - Lip sync must be exact. YouTube windows are cut with `reels\hls_window.py` (fetch_windows.py does it), never
