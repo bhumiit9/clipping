@@ -286,7 +286,12 @@ voice.py (+ voice_worker.py in .venv-voice for Chatterbox, voice_vs.py for Voice
   `"unbroken": true`. This replaces the no-cold-open default **for such campaigns**; streamer clips on the fill
   look keep one unbroken take until he says otherwise. The MCOC remake (M1 to M7,
   `campaigns\mcoc_bloxclips\analysis\build_mcoc2.py`) is waiting for his verdict; if a campaign's Shorts minimum is 30 s, these go to
-  Reels and TikTok only.
+  Reels and TikTok only. His variant, 6 Dec 2026 ("what if we show trailer at first and then show the gameplay with
+  the creator?", then "yes do it for all of them but all of them should be different not even one take has to
+  repeat"): ONE whole shot of the campaign's own trailer with the text hook, the same zoom, then the creator's scene
+  unbroken; no trailer second and no creator second in two clips (`build_mcoc3.py` checks it). The trailer shot
+  must match what the scene pays off (the guide rejects a hook the video never pays off): where the trailer has
+  nothing about a clip's subject, say so and keep that clip hook-first. Also waiting for his verdict.
 - No whoosh or other transition sound on cuts, in any clip, reel or short.
 - Lip sync must be exact. YouTube windows are cut with `reels\hls_window.py` (fetch_windows.py does it), never
   yt-dlp `--download-sections`: with YouTube's separate video/audio streams that left the picture up to 6 s behind
