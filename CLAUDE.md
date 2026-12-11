@@ -36,6 +36,12 @@ engine, `reels\`). Python: `.venv\Scripts\python.exe -P` from the project folder
   as rules for every campaign whose footage is a publisher's gameplay recordings plus trailers (the user,
   6 Dec 2026: "update the clipping skill on how we made marathon clip and what we learned from it"). campaign-pack
   hands over to it for such campaigns; `reels\action_trailer.py` is its tool.
+- **originality** skill (the user, 11 Dec 2026: viral-clip findings): read before planning any batch. One edit per
+  page (never the same file on @frameloots, Gamezzonee, Murphy and Charlie; each page gets its own cut), every clip
+  adds something original, no disguise tricks (1.05x speed, pitch shift, mirror, borders, grain, watermarks), a
+  hook-first headline with the stakes or a number in frame 1, and where reaction memes are allowed. Where a finding
+  clashes with a rule here (H4's one unbroken cinematic shot, footage only from the campaign's folder, the user's
+  voice on organic posts only), the rule here holds until he changes it; the skill names each clash.
 - **channel-review** skill ("review <channel>"): the learning loop (plus `reels\scout.py`: weekly watchlist scout →
   `hook_bank.md` and `content_map.md`; hits get 3 remakes, flops get one lesson via `learn.py lesson`). Pulls post results in Chrome, joins them with
   each clip's recipe (`reels\learn.py`) and writes `learn\<channel>\playbook.md`: do more, stop, test next. One
